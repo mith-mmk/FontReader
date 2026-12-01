@@ -51,6 +51,8 @@ pub use error::FontError;
 pub mod fontengine;
 pub mod fontface;
 pub mod fontfile;
+pub mod geometry;
+pub use geometry::TextRect;
 pub mod limits;
 pub mod lines;
 pub use lines::{HardLine, HardLineLayout, LineCaretPosition};

@@ -624,6 +624,122 @@ impl BidiParagraphLayout {
         }
         Ok(best)
     }
+
+    /// Returns the caret rectangle at `position`.
+    pub fn caret_rect(
+        &self,
+        position: impl Into<TextPosition>,
+    ) -> Result<crate::TextRect, FontError> {
+        let caret = self
+            .caret_positions(position.into())?
+            .into_iter()
+            .next()
+            .ok_or_else(|| invalid("caret position unavailable"))?;
+        let line = &self.lines[caret.line_index];
+        let glyphs = line
+            .runs
+            .iter()
+            .find(|run| {
+                caret.position.byte_offset() >= run.range.start
+                    && caret.position.byte_offset() <= run.range.end
+            })
+            .map(|run| run.shaped.glyph_run().glyphs.as_slice())
+            .unwrap_or(&[]);
+        Ok(crate::geometry::caret_rect_from_point(
+            TextDirection::LeftToRight,
+            0.0,
+            line.baseline,
+            self.line_height,
+            caret.line_index,
+            glyphs,
+            caret.x,
+            caret.y,
+        ))
+    }
+
+    /// Returns selection rectangles in visual left-to-right order per line.
+    /// Mixed LTR/RTL selections produce separate non-contiguous rectangles.
+    pub fn selection_rects(
+        &self,
+        byte_range: Range<usize>,
+    ) -> Result<Vec<crate::TextRect>, FontError> {
+        crate::geometry::validate_byte_range(&self.text, &byte_range)?;
+        if byte_range.is_empty() {
+            return Ok(Vec::new());
+        }
+        let mut rects: Vec<crate::TextRect> = Vec::new();
+        for (line_index, line) in self.lines.iter().enumerate() {
+            let line_glyphs: Vec<PositionedGlyph> = line
+                .runs
+                .iter()
+                .flat_map(|run| run.shaped.glyph_run().glyphs.iter().cloned())
+                .collect();
+            for run in &line.runs {
+                let start = byte_range.start.max(run.range.start);
+                let end = byte_range.end.min(run.range.end);
+                if start >= end {
+                    continue;
+                }
+                let x0 = self.run_caret_x(line_index, start, CaretAffinity::Downstream)?;
+                let x1 = self.run_caret_x(line_index, end, CaretAffinity::Upstream)?;
+                let rect = crate::geometry::rect_from_caret_pair(
+                    TextDirection::LeftToRight,
+                    0.0,
+                    line.baseline,
+                    self.line_height,
+                    line_index,
+                    &line_glyphs,
+                    (x0, line.baseline),
+                    (x1, line.baseline),
+                );
+                if let Some(prev) = rects.last_mut() {
+                    if prev.line_index == rect.line_index
+                        && (prev.max_x() - rect.x).abs() <= 1e-3
+                        && (prev.y - rect.y).abs() <= 1e-3
+                        && (prev.height - rect.height).abs() <= 1e-3
+                    {
+                        prev.width = rect.max_x() - prev.x;
+                        continue;
+                    }
+                }
+                rects.push(rect);
+            }
+        }
+        Ok(rects)
+    }
+
+    /// Returns the union bounding rectangle for `byte_range` (for IME `bounds_for_range`),
+    /// or `None` when `byte_range` is empty or spans only line-break separators.
+    pub fn range_bounds(
+        &self,
+        byte_range: Range<usize>,
+    ) -> Result<Option<crate::TextRect>, FontError> {
+        let rects = self.selection_rects(byte_range)?;
+        Ok(crate::geometry::range_bounds_from_rects(&rects))
+    }
+
+    fn run_caret_x(
+        &self,
+        line_index: usize,
+        byte_offset: usize,
+        preferred: CaretAffinity,
+    ) -> Result<f32, FontError> {
+        if let Some(c) = self.carets.iter().find(|c| {
+            c.line_index == line_index
+                && c.position.byte_offset() == byte_offset
+                && c.position.affinity() == preferred
+        }) {
+            return Ok(c.x);
+        }
+        if let Some(c) = self
+            .carets
+            .iter()
+            .find(|c| c.line_index == line_index && c.position.byte_offset() == byte_offset)
+        {
+            return Ok(c.x);
+        }
+        Err(invalid("selection boundary not on grapheme boundary"))
+    }
 }
 // UAX #9 levels determine visual placement, not contextual joining boundaries.
 // For example LRM is joining-transparent but can occupy a separate LTR run

@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+### Selection, Caret & IME Geometry (0.1.0-M3)
+
+- **`TextRect` & layout rectangle APIs**: Added `TextRect` (`src/geometry.rs`) and `caret_rect(impl Into<TextPosition>)`, `selection_rects(Range<usize>)`, and `range_bounds(Range<usize>)` across `HardLineLayout`, `WrappedLineLayout`, `BidiParagraphLayout`, `VerticalWrappedLayout`, and `AnnotatedLineLayout`.
+- **Multi-line, BiDi, vertical, and IME support**: Supports cross-line horizontal wrapping, visual-order disjoint rectangle splitting across mixed LTR/RTL BiDi runs, right-to-left vertical multi-column selection, and single-grapheme/range bounding rectangles for IME `bounds_for_range`.
+- **`From<usize> for TextPosition`**: Added `From<usize>` (defaulting to `CaretAffinity::Downstream`) so `caret_rect` accepts both raw byte offsets and `TextPosition`.
+
 ### Performance & Caching (0.1.0-M2)
 
 - **O(1) `FontFile` / `FontFace` sharing**: `FontFile` now holds `Arc<fontreader::Font>` and `OnceLock`-backed face slots, and `FontFace` wraps an `Arc<FontFaceInner>` so `FontFile::face(index)` and `FontFace::clone()` are O(1) without deep-copying parsed font tables. `Font::clone_single_face` shares table data when selecting individual TTC faces.
