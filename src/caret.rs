@@ -40,6 +40,12 @@ impl TextPosition {
     }
 }
 
+impl From<usize> for TextPosition {
+    fn from(byte_offset: usize) -> Self {
+        Self::new(byte_offset, CaretAffinity::Downstream)
+    }
+}
+
 /// Legacy conservative classification: group boundaries versus internal stops.
 /// Internal stops retain `Approximate` for compatibility even when GDEF provides
 /// their position. Use [`CaretPosition::source`] to distinguish authored carets

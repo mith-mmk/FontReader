@@ -94,8 +94,8 @@
 
 ### 0.1-M3: 選択範囲・IME 候補窓向け矩形 API（`selection_rects` / `range_bounds`）
 
-- [ ] `TextRect` と `selection_rects(byte_range)` / `caret_rect(byte_offset)` を `HardLineLayout`、`WrappedLineLayout`、`BidiParagraphLayout`、`VerticalWrappedLayout`、`AnnotatedLineLayout` に実装する
-- [ ] 行またぎ選択、BiDi 視覚順の不連続矩形分割、縦書き列またぎ選択、IME `bounds_for_range` の単一書記素矩形に対応する
+- [x] `TextRect` と `selection_rects(byte_range)` / `caret_rect(byte_offset)` を `HardLineLayout`、`WrappedLineLayout`、`BidiParagraphLayout`、`VerticalWrappedLayout`、`AnnotatedLineLayout` に実装する
+- [x] 行またぎ選択、BiDi 視覚順の不連続矩形分割、縦書き列またぎ選択、IME `bounds_for_range` の単一書記素矩形に対応する
 
 受入条件: すべてのレイアウト API で `hit_test` ↔ `caret_rect` ↔ `selection_rects` の幾何不変条件テストが通過すること。
 

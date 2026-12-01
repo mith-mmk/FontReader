@@ -669,6 +669,91 @@ impl WrappedLineLayout {
         self.global_caret(best_index, local, affinity)
     }
 
+    /// Returns the caret rectangle at `position`.
+    pub fn caret_rect(
+        &self,
+        position: impl Into<TextPosition>,
+    ) -> Result<crate::TextRect, FontError> {
+        let caret = self
+            .caret_positions(position.into())?
+            .into_iter()
+            .next()
+            .ok_or_else(|| FontError::invalid_input("caret position unavailable"))?;
+        let line = &self.lines[caret.line_index()];
+        Ok(crate::geometry::caret_rect_from_point(
+            self.direction,
+            line.origin_x,
+            line.origin_y,
+            self.line_height,
+            caret.line_index(),
+            &line.shaped.glyph_run().glyphs,
+            caret.x(),
+            caret.y(),
+        ))
+    }
+
+    /// Returns one selection rectangle per wrapped visual line intersected by `byte_range`.
+    pub fn selection_rects(
+        &self,
+        byte_range: Range<usize>,
+    ) -> Result<Vec<crate::TextRect>, FontError> {
+        crate::geometry::validate_byte_range(&self.text, &byte_range)?;
+        if byte_range.is_empty() {
+            return Ok(Vec::new());
+        }
+        let mut rects = Vec::new();
+        for (line_index, line) in self.lines.iter().enumerate() {
+            let start = byte_range.start.max(line.content.start);
+            let end = byte_range.end.min(line.content.end);
+            if start >= end {
+                continue;
+            }
+            let c0 = line
+                .carets
+                .caret_positions(TextPosition::new(
+                    start - line.content.start,
+                    CaretAffinity::Downstream,
+                ))?
+                .into_iter()
+                .next()
+                .ok_or_else(|| {
+                    FontError::invalid_input("selection start not on grapheme boundary")
+                })?;
+            let c1 = line
+                .carets
+                .caret_positions(TextPosition::new(
+                    end - line.content.start,
+                    CaretAffinity::Upstream,
+                ))?
+                .into_iter()
+                .next()
+                .ok_or_else(|| {
+                    FontError::invalid_input("selection end not on grapheme boundary")
+                })?;
+            rects.push(crate::geometry::rect_from_caret_pair(
+                self.direction,
+                line.origin_x,
+                line.origin_y,
+                self.line_height,
+                line_index,
+                &line.shaped.glyph_run().glyphs,
+                (c0.x() + line.origin_x, c0.y() + line.origin_y),
+                (c1.x() + line.origin_x, c1.y() + line.origin_y),
+            ));
+        }
+        Ok(rects)
+    }
+
+    /// Returns the union bounding rectangle for `byte_range` (for IME `bounds_for_range`),
+    /// or `None` when `byte_range` is empty or spans only line-break separators.
+    pub fn range_bounds(
+        &self,
+        byte_range: Range<usize>,
+    ) -> Result<Option<crate::TextRect>, FontError> {
+        let rects = self.selection_rects(byte_range)?;
+        Ok(crate::geometry::range_bounds_from_rects(&rects))
+    }
+
     fn global_caret(
         &self,
         index: usize,

@@ -147,11 +147,18 @@ impl PositionedEmphasis {
     }
 }
 
+#[derive(Debug, Clone)]
+enum AnnotatedBase {
+    Horizontal(WrappedLineLayout),
+    Vertical(VerticalWrappedLayout),
+}
+
 /// Positioned ruby and emphasis-mark annotations derived from a wrapped layout.
 #[derive(Debug, Clone)]
 pub struct AnnotatedLineLayout {
     rubies: Vec<PositionedRuby>,
     emphases: Vec<PositionedEmphasis>,
+    base: AnnotatedBase,
 }
 
 impl AnnotatedLineLayout {
@@ -161,6 +168,39 @@ impl AnnotatedLineLayout {
 
     pub fn emphases(&self) -> &[PositionedEmphasis] {
         &self.emphases
+    }
+
+    /// Returns the caret rectangle at `position` on the underlying wrapped layout.
+    pub fn caret_rect(
+        &self,
+        position: impl Into<TextPosition>,
+    ) -> Result<crate::TextRect, FontError> {
+        match &self.base {
+            AnnotatedBase::Horizontal(wrapped) => wrapped.caret_rect(position),
+            AnnotatedBase::Vertical(wrapped) => wrapped.caret_rect(position),
+        }
+    }
+
+    /// Returns selection rectangles on the underlying wrapped layout.
+    pub fn selection_rects(
+        &self,
+        byte_range: Range<usize>,
+    ) -> Result<Vec<crate::TextRect>, FontError> {
+        match &self.base {
+            AnnotatedBase::Horizontal(wrapped) => wrapped.selection_rects(byte_range),
+            AnnotatedBase::Vertical(wrapped) => wrapped.selection_rects(byte_range),
+        }
+    }
+
+    /// Returns the union bounding rectangle for `byte_range` (for IME `bounds_for_range`).
+    pub fn range_bounds(
+        &self,
+        byte_range: Range<usize>,
+    ) -> Result<Option<crate::TextRect>, FontError> {
+        match &self.base {
+            AnnotatedBase::Horizontal(wrapped) => wrapped.range_bounds(byte_range),
+            AnnotatedBase::Vertical(wrapped) => wrapped.range_bounds(byte_range),
+        }
     }
 
     /// Computes positioned ruby and emphasis marks for a [`WrappedLineLayout`].
@@ -201,6 +241,7 @@ impl AnnotatedLineLayout {
             rubies,
             emphases,
             options,
+            AnnotatedBase::Horizontal(wrapped.clone()),
         )
     }
 
@@ -238,6 +279,7 @@ impl AnnotatedLineLayout {
             rubies,
             emphases,
             options,
+            AnnotatedBase::Vertical(wrapped.clone()),
         )
     }
 
@@ -252,6 +294,7 @@ impl AnnotatedLineLayout {
         rubies: &[RubyAnnotation],
         emphases: &[EmphasisMark],
         options: RubyLayoutOptions,
+        base: AnnotatedBase,
     ) -> Result<Self, FontError>
     where
         F: Fn(TextPosition) -> Result<Vec<(f32, f32)>, FontError>,
@@ -502,6 +545,7 @@ impl AnnotatedLineLayout {
         Ok(Self {
             rubies: positioned_rubies,
             emphases: positioned_emphases,
+            base,
         })
     }
 }
