@@ -98,7 +98,8 @@ pub use fontfile::{
 };
 pub use limits::DecodeLimits;
 pub use unicode::{
-    vertical_orientation, VerticalOrientation, VERTICAL_ORIENTATION_UNICODE_VERSION,
+    script_extensions, segment_script_runs, unicode_script, vertical_orientation, ScriptRun,
+    UnicodeScript, VerticalOrientation, VERTICAL_ORIENTATION_UNICODE_VERSION,
 };
 
 #[cfg(feature = "raw")]

@@ -6,6 +6,10 @@ mod enclosing_mark_data;
 pub(crate) mod graphemes;
 #[cfg(feature = "layout")]
 pub(crate) mod joining;
+pub mod script;
+pub use script::{
+    script_extensions, segment_script_runs, unicode_script, ScriptRun, UnicodeScript,
+};
 #[cfg(feature = "layout")]
 mod joining_type_data;
 #[cfg(feature = "layout")]
