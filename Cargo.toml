@@ -1,6 +1,6 @@
 [package]
 name = "fontcore"
-version = "0.0.23"
+version = "0.1.0-rc.1"
 edition = "2021"
 rust-version = "1.91"
 authors = ["Mith@mmk"]

@@ -1,6 +1,6 @@
 # Implementation status
 
-This file summarizes the current implementation status as of `fontcore 0.0.23` (`main` after M1–M4). A feature is only marked complete when it has a specification-focused test and a real-font regression where applicable. For detailed layout contracts and limitations, see [doc/feature-status.md](feature-status.md).
+This file summarizes the current implementation status as of `fontcore 0.1.0-rc.1` (`main` after M1–M4). A feature is only marked complete when it has a specification-focused test and a real-font regression where applicable. For detailed layout contracts and limitations, see [doc/feature-status.md](feature-status.md).
 
 ## Verification
 
@@ -24,8 +24,10 @@ This file summarizes the current implementation status as of `fontcore 0.0.23` (
 | CPAL v0/v1 / COLR v0/v1 / sbix | partial | palette types/labels, current-color, vertical origin, and COLR v1 layers/gradients/transforms/clip tests |
 | OpenType SVG | partial | bounded gzip, syntax allowlist, self-contained extraction, and typed `SvgGlyphRun` context |
 | CFF2 | partial | synthetic charstring tests, `cff2-vertical-origin.ttc` variable outline/origin regressions, and truncated container guards |
-| Measurement & carets | partial | `ShapedText`, `CaretLayout`, `hit_test`, `visual_carets`, and GDEF ligature caret tests |
+| Measurement & carets | partial | `ShapedText`, `CaretLayout`, `hit_test`, `visual_carets`, `TextRect` (`caret_rect`, `selection_rects`, `range_bounds`), and GDEF ligature caret tests |
 | Line & paragraph layout | partial | `HardLineLayout`, `WrappedLineLayout` (Kinsoku / hanging / `ParagraphOptions`), `BidiParagraphLayout` (family / wrapped), `VerticalMappedLayout`, `VerticalWrappedLayout`, `tate_chu_yoko`, `CompositeFont` |
-| Japanese advanced typesetting (Kinsoku / Ruby / Bouten) | partial | `WrapMode::JapaneseKinsoku` / `JapaneseKinsokuHanging`, `VerticalWrappedLayout`, `AnnotatedLineLayout` (`ruby` / `emphasis`) |
+| Japanese advanced typesetting (Kinsoku / Ruby / Bouten) | partial | `WrapMode::JapaneseKinsoku` / `JapaneseKinsokuHanging`, `VerticalWrappedLayout`, `AnnotatedLineLayout` (`ruby` / `emphasis`), 50k-char performance regression |
+| Unicode scripts & `locl` | partial | Unicode 17.0.0 `Script` / `Script_Extensions`, UAX #24 `segment_script_runs`, `grek` / `cyrl` (`BGR`/`SRB`) / `ZHS`/`ZHT`/`ZHH` / `bopo` / `tibt` (`bo`/`dz`) / Ainu `kana` / `armn` / `geor` / `ethi` / `hebr` / `syrc` |
+| Caching & error handling | implemented | `FontError` (`#[non_exhaustive]`), `Arc`-shared `FontFile` / `FontFace`, bounded `FontFaceCache` (`CmapCache` / `GlyphCache` / `ShapeCache`) |
 
 The status table intentionally distinguishes parsing, execution, and real-font regression coverage. It is not a replacement for the test names or the corresponding OpenType / Unicode specification sections.
