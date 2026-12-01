@@ -109,7 +109,7 @@
 
 ### 0.1-M5: `fontcore 0.1.0-rc.1` リリース ＆ `paintcore` / `unified/` / `noveleditor` 実機検証
 
-- [ ] `fontcore 0.1.0-rc.1` をリリース（タグ `v0.1.0-rc.1`）し、`todo.md` / `doc/implementation-status.md` / `CHANGELOG.md` を同期する
+- [x] `fontcore 0.1.0-rc.1` をリリース（タグ `v0.1.0-rc.1`）し、`todo.md` / `doc/implementation-status.md` / `CHANGELOG.md` を同期する
 - [ ] `paintcore` 側を `fontcore 0.1.0-rc.1`（`FontError`, COLR v1 グラデーション/クリップ, `AnnotatedLineLayout` 描画）へ追従する
 - [ ] `unified/` 視覚スイートに `0.0.23`〜`0.1.0` 新機能ケース（COLR v1・ルビ・禁則・選択矩形等）を追加して全件 PASS を確認する
 - [ ] `noveleditor`（GPUI Phase 0）で IME `bounds_for_range`・縦書き閲覧・5 万字性能の実機ゲートを検証する

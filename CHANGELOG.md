@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.1.0-rc.1 - 2026-12-01
+
 ### Unicode UAX #24 Script Segmentation & Locale Expansion (0.1.0-M4)
 
 - **Unicode 17.0.0 `Script` / `Script_Extensions` & UAX #24**: Added `tools/generate_scripts.py` (pinned to Unicode 17.0.0 `Scripts.txt`, `ScriptExtensions.txt`, and `PropertyValueAliases.txt`, verified in CI), `UnicodeScript`, `unicode_script`, `script_extensions`, and `segment_script_runs` (`src/unicode/script.rs`) with `Common`, `Inherited`, `Script_Extensions`, and paired-punctuation resolution.
