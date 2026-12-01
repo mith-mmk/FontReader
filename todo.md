@@ -78,9 +78,9 @@
 
 ### 0.1-M1: 公開 API 整理と構造化 `FontError` 導入
 
-- [ ] `FontError`（`#[non_exhaustive]` enum: `Io`, `ResourceLimit`, `InvalidFont`, `InvalidInput`, `Unsupported`, `NotFound` 等、`Display` / `std::error::Error` / `From<FontError> for std::io::Error`）を `src/error.rs` に新設し、公開 API の戻り値を `Result<T, FontError>` へ統一する
-- [ ] deprecated 項目（`commads` エイリアス、`LoadedFont` 等）を削除し、公開 enum（`WrapMode`, `TextAlignment`, `GlyphPaint`, `FontVariant` 等）へ `#[non_exhaustive]` を付与する
-- [ ] `CHANGELOG.md` または移行ノートに `0.0.23 → 0.1.0` の破壊的変更点を明記する
+- [x] `FontError`（`#[non_exhaustive]` enum: `Io`, `ResourceLimit`, `InvalidFont`, `InvalidInput`, `Unsupported`, `NotFound` 等、`Display` / `std::error::Error` / `From<FontError> for std::io::Error`）を `src/error.rs` に新設し、公開 API の戻り値を `Result<T, FontError>` へ統一する
+- [x] deprecated 項目（`commads` エイリアス、`LoadedFont` 等）を削除し、公開 enum（`WrapMode`, `TextAlignment`, `GlyphPaint`, `FontVariant` 等）へ `#[non_exhaustive]` を付与する
+- [x] `CHANGELOG.md` または移行ノートに `0.0.23 → 0.1.0` の破壊的変更点を明記する
 
 受入条件: `--all-features` / `--no-default-features` / `wasm32` / examples / doc が通り、`DecodeLimits` 超過や非有限入力が `FontError` バリアントで判別できること。
 

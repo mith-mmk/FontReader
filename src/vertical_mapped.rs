@@ -1,12 +1,12 @@
 //! Source-preserving mixed vertical geometry. The existing explicit LTR policy
 //! is retained; this is not paragraph BiDi or mixed-direction sideways shaping.
+use crate::error::FontError;
 use crate::lines::{select_nearest_line_index, split_hard_lines};
 use crate::wrapped::resolve_kinsoku_break_count;
 use crate::{
     CaretAffinity, CaretLayout, CaretPosition, CaretQuality, FontEngine, FontFamily, FontOptions,
     GlyphRun, GlyphSource, LineBreakKind, ShapedText, TextDirection, TextPosition, WrapMode,
 };
-use std::io::{Error, ErrorKind};
 use std::ops::Range;
 use unicode_segmentation::UnicodeSegmentation;
 
@@ -160,7 +160,7 @@ impl VerticalMappedLayout {
     pub fn caret_positions(
         &self,
         position: TextPosition,
-    ) -> Result<Vec<VerticalCaretPosition>, Error> {
+    ) -> Result<Vec<VerticalCaretPosition>, FontError> {
         let offset = position.byte_offset();
         let matches = |g: &VerticalGroup| offset >= g.range.start && offset <= g.range.end;
         let index = if position.affinity() == CaretAffinity::Upstream {
@@ -168,7 +168,7 @@ impl VerticalMappedLayout {
         } else {
             self.groups.iter().rposition(matches)
         }
-        .ok_or_else(|| Error::new(ErrorKind::InvalidInput, "not a source boundary"))?;
+        .ok_or_else(|| FontError::invalid_input("not a source boundary"))?;
         let group = &self.groups[index];
         let layout = CaretLayout::new(&group.shaped)?;
         layout
@@ -186,10 +186,9 @@ impl VerticalMappedLayout {
     /// nearest-ink or Euclidean hit testing. Outside points clamp. Exact ties choose
     /// lower source offset, then the preceding group; the affinity identifies
     /// that side at an orientation boundary. Non-finite coordinates are invalid.
-    pub fn hit_test(&self, x: f32, y: f32) -> Result<VerticalCaretPosition, Error> {
+    pub fn hit_test(&self, x: f32, y: f32) -> Result<VerticalCaretPosition, FontError> {
         if !x.is_finite() || !y.is_finite() {
-            return Err(Error::new(
-                ErrorKind::InvalidInput,
+            return Err(FontError::invalid_input(
                 "hit-test coordinates must be finite",
             ));
         }
@@ -211,12 +210,9 @@ impl VerticalMappedLayout {
         }
         let first = *stops
             .first()
-            .ok_or_else(|| Error::new(ErrorKind::Unsupported, "no caret stops"))?;
+            .ok_or_else(|| FontError::unsupported("no caret stops"))?;
         if stops.windows(2).any(|pair| pair[0].y > pair[1].y) {
-            return Err(Error::new(
-                ErrorKind::Unsupported,
-                "nonmonotone mixed vertical carets",
-            ));
+            return Err(FontError::unsupported("nonmonotone mixed vertical carets"));
         }
         let y = (y as f64).clamp(first.y as f64, stops.last().unwrap().y as f64);
         let nearest = stops
@@ -251,14 +247,11 @@ impl VerticalMappedLayout {
         &self,
         index: usize,
         caret: CaretPosition,
-    ) -> Result<VerticalCaretPosition, Error> {
+    ) -> Result<VerticalCaretPosition, FontError> {
         let group = &self.groups[index];
         let (x, y) = group.transform_point(caret.x(), caret.y());
         if !x.is_finite() || !y.is_finite() {
-            return Err(Error::new(
-                ErrorKind::Unsupported,
-                "non-finite transformed caret",
-            ));
+            return Err(FontError::unsupported("non-finite transformed caret"));
         }
         Ok(VerticalCaretPosition {
             position: TextPosition::new(
@@ -389,7 +382,7 @@ impl VerticalWrappedLayout {
         max_inline_extent: f32,
         wrap_mode: WrapMode,
         tate_chu_yoko_ranges: &[Range<usize>],
-    ) -> Result<Self, Error> {
+    ) -> Result<Self, FontError> {
         let options = engine.options();
         let line_height = options.line_height.unwrap_or(options.font_size);
         Self::shape_with(
@@ -411,7 +404,7 @@ impl VerticalWrappedLayout {
         max_inline_extent: f32,
         wrap_mode: WrapMode,
         tate_chu_yoko_ranges: &[Range<usize>],
-    ) -> Result<Self, Error> {
+    ) -> Result<Self, FontError> {
         let line_height = options.line_height.unwrap_or(options.font_size);
         Self::shape_with(
             text,
@@ -432,21 +425,19 @@ impl VerticalWrappedLayout {
         tate_chu_yoko_ranges: &[Range<usize>],
         shape_mixed: &mut FM,
         shape_tcy: &mut FT,
-    ) -> Result<Self, Error>
+    ) -> Result<Self, FontError>
     where
-        FM: FnMut(&str) -> Result<VerticalMappedLayout, Error>,
-        FT: FnMut(&str) -> Result<(GlyphRun, usize), Error>,
+        FM: FnMut(&str) -> Result<VerticalMappedLayout, FontError>,
+        FT: FnMut(&str) -> Result<(GlyphRun, usize), FontError>,
     {
         if !max_inline_extent.is_finite() || max_inline_extent <= 0.0 {
-            return Err(Error::new(
-                ErrorKind::InvalidInput,
+            return Err(FontError::invalid_input(
                 "max inline extent must be positive and finite",
             ));
         }
         shape_mixed("")?;
         if !line_height.is_finite() || line_height <= 0.0 {
-            return Err(Error::new(
-                ErrorKind::InvalidInput,
+            return Err(FontError::invalid_input(
                 "line height must be positive and finite",
             ));
         }
@@ -476,8 +467,7 @@ impl VerticalWrappedLayout {
                 .iter()
                 .any(|r| r.start < para_content.end && r.end > para_content.end)
             {
-                return Err(Error::new(
-                    ErrorKind::InvalidInput,
+                return Err(FontError::invalid_input(
                     "tate-chu-yoko range cannot cross a line break",
                 ));
             }
@@ -626,7 +616,7 @@ impl VerticalWrappedLayout {
         for (index, item) in pending.into_iter().enumerate() {
             let distance = index as f32 * line_height;
             if !distance.is_finite() {
-                return Err(Error::new(ErrorKind::InvalidInput, "line origin overflow"));
+                return Err(FontError::invalid_input("line origin overflow"));
             }
             let origin_x = -distance;
             let origin_y = 0.0;
@@ -637,10 +627,7 @@ impl VerticalWrappedLayout {
                 .iter()
                 .any(|glyph| !(glyph.x + origin_x).is_finite() || !(glyph.y + origin_y).is_finite())
             {
-                return Err(Error::new(
-                    ErrorKind::InvalidInput,
-                    "translated glyph origin overflow",
-                ));
+                return Err(FontError::invalid_input("translated glyph origin overflow"));
             }
             lines.push(VerticalWrappedLine {
                 content: item.content,
@@ -686,7 +673,7 @@ impl VerticalWrappedLayout {
     pub fn visual_carets(
         &self,
         byte_offset: usize,
-    ) -> Result<Vec<VerticalColumnCaretPosition>, Error> {
+    ) -> Result<Vec<VerticalColumnCaretPosition>, FontError> {
         let matching: Vec<(usize, &VerticalWrappedLine)> = self
             .lines
             .iter()
@@ -696,8 +683,7 @@ impl VerticalWrappedLayout {
             })
             .collect();
         if matching.is_empty() {
-            return Err(Error::new(
-                ErrorKind::InvalidInput,
+            return Err(FontError::invalid_input(
                 "not an available line-content boundary",
             ));
         }
@@ -724,7 +710,7 @@ impl VerticalWrappedLayout {
     pub fn caret_positions(
         &self,
         position: TextPosition,
-    ) -> Result<Vec<VerticalColumnCaretPosition>, Error> {
+    ) -> Result<Vec<VerticalColumnCaretPosition>, FontError> {
         let offset = position.byte_offset();
         let matching: Vec<(usize, &VerticalWrappedLine)> = self
             .lines
@@ -733,8 +719,7 @@ impl VerticalWrappedLayout {
             .filter(|(_, line)| offset >= line.content.start && offset <= line.content.end)
             .collect();
         if matching.is_empty() {
-            return Err(Error::new(
-                ErrorKind::InvalidInput,
+            return Err(FontError::invalid_input(
                 "not an available line-content boundary",
             ));
         }
@@ -755,10 +740,9 @@ impl VerticalWrappedLayout {
     }
 
     /// Picks the nearest column baseline on X, then the nearest vertical caret on Y.
-    pub fn hit_test(&self, x: f32, y: f32) -> Result<VerticalColumnCaretPosition, Error> {
+    pub fn hit_test(&self, x: f32, y: f32) -> Result<VerticalColumnCaretPosition, FontError> {
         if !x.is_finite() || !y.is_finite() {
-            return Err(Error::new(
-                ErrorKind::InvalidInput,
+            return Err(FontError::invalid_input(
                 "hit-test coordinates must be finite",
             ));
         }
@@ -790,15 +774,12 @@ impl VerticalWrappedLayout {
         index: usize,
         caret: VerticalCaretPosition,
         affinity: CaretAffinity,
-    ) -> Result<VerticalColumnCaretPosition, Error> {
+    ) -> Result<VerticalColumnCaretPosition, FontError> {
         let line = &self.lines[index];
         let x = caret.x() + line.origin_x;
         let y = caret.y() + line.origin_y;
         if !x.is_finite() || !y.is_finite() {
-            return Err(Error::new(
-                ErrorKind::InvalidInput,
-                "translated caret overflow",
-            ));
+            return Err(FontError::invalid_input("translated caret overflow"));
         }
         Ok(VerticalColumnCaretPosition {
             position: TextPosition::new(
@@ -818,7 +799,7 @@ impl VerticalWrappedLayout {
 fn validate_tate_chu_yoko_ranges(
     text: &str,
     ranges: &[Range<usize>],
-) -> Result<Vec<Range<usize>>, Error> {
+) -> Result<Vec<Range<usize>>, FontError> {
     if ranges.is_empty() {
         return Ok(Vec::new());
     }
@@ -831,22 +812,19 @@ fn validate_tate_chu_yoko_ranges(
     let mut prev_end = 0usize;
     for r in &sorted {
         if r.start >= r.end || r.end > text.len() || r.start < prev_end {
-            return Err(Error::new(
-                ErrorKind::InvalidInput,
+            return Err(FontError::invalid_input(
                 "tate-chu-yoko ranges must be non-empty, in bounds, and non-overlapping",
             ));
         }
         if !text.is_char_boundary(r.start) || !text.is_char_boundary(r.end) {
-            return Err(Error::new(
-                ErrorKind::InvalidInput,
+            return Err(FontError::invalid_input(
                 "tate-chu-yoko range must align to UTF-8 boundaries",
             ));
         }
         let start_ok = egcs.iter().any(|e| e.start == r.start);
         let end_ok = egcs.iter().any(|e| e.end == r.end);
         if !start_ok || !end_ok {
-            return Err(Error::new(
-                ErrorKind::InvalidInput,
+            return Err(FontError::invalid_input(
                 "tate-chu-yoko range must align to extended grapheme cluster boundaries",
             ));
         }
@@ -901,9 +879,9 @@ impl VerticalSliceAcc {
         seg_start: usize,
         seg_end: usize,
         shape_mixed: &mut FM,
-    ) -> Result<(), Error>
+    ) -> Result<(), FontError>
     where
-        FM: FnMut(&str) -> Result<VerticalMappedLayout, Error>,
+        FM: FnMut(&str) -> Result<VerticalMappedLayout, FontError>,
     {
         if seg_start >= seg_end {
             return Ok(());
@@ -947,10 +925,10 @@ fn shape_vertical_slice<FM, FT>(
     slice_tcy: &[Range<usize>],
     shape_mixed: &mut FM,
     shape_tcy: &mut FT,
-) -> Result<(VerticalMappedLayout, f32), Error>
+) -> Result<(VerticalMappedLayout, f32), FontError>
 where
-    FM: FnMut(&str) -> Result<VerticalMappedLayout, Error>,
-    FT: FnMut(&str) -> Result<(GlyphRun, usize), Error>,
+    FM: FnMut(&str) -> Result<VerticalMappedLayout, FontError>,
+    FT: FnMut(&str) -> Result<(GlyphRun, usize), FontError>,
 {
     if slice_tcy.is_empty() {
         let layout = shape_mixed(slice)?;

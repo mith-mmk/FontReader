@@ -2,11 +2,11 @@
 //!
 //! Annotations address original UTF-8 byte ranges on top of an already-wrapped
 //! [`WrappedLineLayout`] or [`VerticalWrappedLayout`].
+use crate::error::FontError;
 use crate::{
     CaretAffinity, FontEngine, GlyphRun, TextDirection, TextPosition, VerticalWrappedLayout,
     WrappedLineLayout,
 };
-use std::io::{Error, ErrorKind};
 use std::ops::Range;
 use unicode_segmentation::UnicodeSegmentation;
 
@@ -19,6 +19,7 @@ pub struct RubyAnnotation {
 
 /// Alignment policy when ruby text is shorter than the base span.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[non_exhaustive]
 pub enum RubyAlignment {
     #[default]
     Center,
@@ -165,14 +166,14 @@ impl AnnotatedLineLayout {
     /// Computes positioned ruby and emphasis marks for a [`WrappedLineLayout`].
     ///
     /// Every [`RubyAnnotation::base_range`] must lie on EGC boundaries within a
-    /// single visual line; crossing a line break returns [`ErrorKind::InvalidInput`].
+    /// single visual line; crossing a line break returns [`FontError::InvalidInput`].
     pub fn layout(
         wrapped: &WrappedLineLayout,
         ruby_engine: &FontEngine<'_>,
         rubies: &[RubyAnnotation],
         emphases: &[EmphasisMark],
         options: RubyLayoutOptions,
-    ) -> Result<Self, Error> {
+    ) -> Result<Self, FontError> {
         let line_views: Vec<LineView<'_>> = wrapped
             .lines()
             .iter()
@@ -210,7 +211,7 @@ impl AnnotatedLineLayout {
         rubies: &[RubyAnnotation],
         emphases: &[EmphasisMark],
         options: RubyLayoutOptions,
-    ) -> Result<Self, Error> {
+    ) -> Result<Self, FontError> {
         let line_views: Vec<LineView<'_>> = wrapped
             .lines()
             .iter()
@@ -251,9 +252,9 @@ impl AnnotatedLineLayout {
         rubies: &[RubyAnnotation],
         emphases: &[EmphasisMark],
         options: RubyLayoutOptions,
-    ) -> Result<Self, Error>
+    ) -> Result<Self, FontError>
     where
-        F: Fn(TextPosition) -> Result<Vec<(f32, f32)>, Error>,
+        F: Fn(TextPosition) -> Result<Vec<(f32, f32)>, FontError>,
     {
         validate_options(&options)?;
         let egcs: Vec<Range<usize>> = text
@@ -271,8 +272,7 @@ impl AnnotatedLineLayout {
             || !emphasis_size.is_finite()
             || emphasis_size <= 0.0
         {
-            return Err(Error::new(
-                ErrorKind::InvalidInput,
+            return Err(FontError::invalid_input(
                 "scaled annotation font size must be positive and finite",
             ));
         }
@@ -514,7 +514,7 @@ struct LineView<'a> {
     sources: &'a [crate::GlyphSource],
 }
 
-fn validate_options(options: &RubyLayoutOptions) -> Result<(), Error> {
+fn validate_options(options: &RubyLayoutOptions) -> Result<(), FontError> {
     if !options.ruby_scale.is_finite()
         || options.ruby_scale <= 0.0
         || !options.emphasis_scale.is_finite()
@@ -524,28 +524,29 @@ fn validate_options(options: &RubyLayoutOptions) -> Result<(), Error> {
         || !options.emphasis_gap.is_finite()
         || options.emphasis_gap < 0.0
     {
-        return Err(Error::new(
-            ErrorKind::InvalidInput,
+        return Err(FontError::invalid_input(
             "annotation scales must be positive/finite and gaps must be non-negative/finite",
         ));
     }
     Ok(())
 }
 
-fn check_egc_range(text: &str, egcs: &[Range<usize>], range: &Range<usize>) -> Result<(), Error> {
+fn check_egc_range(
+    text: &str,
+    egcs: &[Range<usize>],
+    range: &Range<usize>,
+) -> Result<(), FontError> {
     if range.start >= range.end
         || range.end > text.len()
         || !text.is_char_boundary(range.start)
         || !text.is_char_boundary(range.end)
     {
-        return Err(Error::new(
-            ErrorKind::InvalidInput,
+        return Err(FontError::invalid_input(
             "annotation range must be non-empty and align to UTF-8 boundaries",
         ));
     }
     if !egcs.iter().any(|e| e.start == range.start) || !egcs.iter().any(|e| e.end == range.end) {
-        return Err(Error::new(
-            ErrorKind::InvalidInput,
+        return Err(FontError::invalid_input(
             "annotation range must align to extended grapheme cluster boundaries",
         ));
     }
@@ -556,21 +557,19 @@ fn validate_rubies(
     text: &str,
     egcs: &[Range<usize>],
     rubies: &[RubyAnnotation],
-) -> Result<Vec<RubyAnnotation>, Error> {
+) -> Result<Vec<RubyAnnotation>, FontError> {
     let mut sorted = rubies.to_vec();
     sorted.sort_by_key(|r| (r.base_range.start, r.base_range.end));
     let mut prev_end = 0usize;
     for ruby in &sorted {
         check_egc_range(text, egcs, &ruby.base_range)?;
         if ruby.base_range.start < prev_end {
-            return Err(Error::new(
-                ErrorKind::InvalidInput,
+            return Err(FontError::invalid_input(
                 "ruby annotations must not overlap",
             ));
         }
         if ruby.reading.is_empty() || ruby.reading.chars().any(|c| c.is_control()) {
-            return Err(Error::new(
-                ErrorKind::InvalidInput,
+            return Err(FontError::invalid_input(
                 "ruby reading must be non-empty without control characters",
             ));
         }
@@ -584,21 +583,17 @@ fn validate_emphases(
     egcs: &[Range<usize>],
     emphases: &[EmphasisMark],
     sorted_rubies: &[RubyAnnotation],
-) -> Result<Vec<EmphasisMark>, Error> {
+) -> Result<Vec<EmphasisMark>, FontError> {
     let mut sorted = emphases.to_vec();
     sorted.sort_by_key(|e| (e.range.start, e.range.end));
     let mut prev_end = 0usize;
     for mark in &sorted {
         check_egc_range(text, egcs, &mark.range)?;
         if mark.range.start < prev_end {
-            return Err(Error::new(
-                ErrorKind::InvalidInput,
-                "emphasis marks must not overlap",
-            ));
+            return Err(FontError::invalid_input("emphasis marks must not overlap"));
         }
         if mark.mark.is_control() {
-            return Err(Error::new(
-                ErrorKind::InvalidInput,
+            return Err(FontError::invalid_input(
                 "emphasis mark cannot be a control character",
             ));
         }
@@ -606,8 +601,7 @@ fn validate_emphases(
             .iter()
             .any(|r| r.base_range.start < mark.range.end && mark.range.start < r.base_range.end)
         {
-            return Err(Error::new(
-                ErrorKind::InvalidInput,
+            return Err(FontError::invalid_input(
                 "emphasis marks must not overlap ruby annotations",
             ));
         }
@@ -616,26 +610,25 @@ fn validate_emphases(
     Ok(sorted)
 }
 
-fn find_containing_line(lines: &[LineView<'_>], range: &Range<usize>) -> Result<usize, Error> {
+fn find_containing_line(lines: &[LineView<'_>], range: &Range<usize>) -> Result<usize, FontError> {
     lines
         .iter()
         .position(|line| range.start >= line.content.start && range.end <= line.content.end)
         .ok_or_else(|| {
-            Error::new(
-                ErrorKind::InvalidInput,
+            FontError::invalid_input(
                 "annotation range crosses line break or lies outside line content",
             )
         })
 }
 
-fn first_caret_xy<F>(caret_xy: &F, pos: TextPosition) -> Result<(f32, f32), Error>
+fn first_caret_xy<F>(caret_xy: &F, pos: TextPosition) -> Result<(f32, f32), FontError>
 where
-    F: Fn(TextPosition) -> Result<Vec<(f32, f32)>, Error>,
+    F: Fn(TextPosition) -> Result<Vec<(f32, f32)>, FontError>,
 {
     caret_xy(pos)?
         .into_iter()
         .next()
-        .ok_or_else(|| Error::new(ErrorKind::Unsupported, "missing caret position"))
+        .ok_or_else(|| FontError::unsupported("missing caret position"))
 }
 
 fn span_ascent(line: &LineView<'_>, global_range: &Range<usize>, line_height: f32) -> f32 {

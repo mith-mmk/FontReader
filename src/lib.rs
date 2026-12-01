@@ -45,6 +45,8 @@ pub use caret::{
     CaretAffinity, CaretLayout, CaretPosition, CaretQuality, CaretSource, TextPosition,
 };
 pub mod compositefont;
+pub mod error;
+pub use error::FontError;
 pub mod fontengine;
 pub mod fontface;
 pub mod fontfile;
@@ -73,8 +75,6 @@ pub mod unicode;
 pub(crate) mod util;
 pub mod woff;
 
-#[deprecated(note = "use `fontcore::commands` instead")]
-pub use commands as commads;
 pub use commands::{
     text2commands, Command, FillRule, FontFeatureSetting, FontMetrics, FontOptions, FontRef,
     FontStretch, FontStyle, FontVariant, FontVariationSetting, FontWeight, Glyph, GlyphBounds,
@@ -99,15 +99,7 @@ pub use unicode::{
 };
 
 #[cfg(feature = "raw")]
-#[allow(deprecated)]
-pub use fontfile::{fontload, fontload_buffer, fontload_file, fontload_net};
-
-#[cfg(feature = "raw")]
 pub type Font = fontreader::Font;
-
-#[cfg(feature = "raw")]
-#[deprecated(note = "use `FontFace` instead")]
-pub type LoadedFont = FontFace;
 
 #[cfg(feature = "raw")]
 pub use fontreader::{BitmapGlyphCommands, BitmapGlyphFormat, GlyphCommands, PathCommand};

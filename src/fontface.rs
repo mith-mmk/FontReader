@@ -4,10 +4,10 @@ use crate::commands::{
     FontOptions, FontRef, FontStretch, FontStyle, FontWeight, GlyphRun, PositionedGlyph,
     TextDirection,
 };
+use crate::error::FontError;
 use crate::fontengine::{glyph_run_to_svg, FontEngine};
 use crate::{fontreader, ChunkedFontBuffer, FontFile};
 use std::collections::HashMap;
-use std::io::{Error, ErrorKind};
 
 /// Describes one face inside a [`FontFamily`].
 #[derive(Debug, Clone)]
@@ -183,23 +183,23 @@ impl FontFace {
     }
 
     /// Shapes text with default engine settings.
-    pub fn shape(&self, text: &str) -> Result<GlyphRun, Error> {
+    pub fn shape(&self, text: &str) -> Result<GlyphRun, FontError> {
         self.engine().shape(text)
     }
 
     /// Measures text with default engine settings.
-    pub fn measure(&self, text: &str) -> Result<f64, Error> {
+    pub fn measure(&self, text: &str) -> Result<f64, FontError> {
         self.engine().measure(text)
     }
 
     /// Renders text to one SVG document with default engine settings.
-    pub fn render_svg(&self, text: &str) -> Result<String, Error> {
+    pub fn render_svg(&self, text: &str) -> Result<String, FontError> {
         self.engine().render_svg(text)
     }
 
     /// Legacy convenience wrapper for rendering SVG with explicit size and unit.
     /// Renders text to SVG through the family fallback layer.
-    pub fn text2svg(&self, text: &str, fontsize: f64, fontunit: &str) -> Result<String, Error> {
+    pub fn text2svg(&self, text: &str, fontsize: f64, fontunit: &str) -> Result<String, FontError> {
         self.text2svg_with_options(
             text,
             fontunit,
@@ -214,7 +214,7 @@ impl FontFace {
         text: &str,
         fontunit: &str,
         mut options: FontOptions<'a>,
-    ) -> Result<String, Error> {
+    ) -> Result<String, FontError> {
         options.font = Some(FontRef::Loaded(self));
         let run = crate::commands::text2commands(text, options)?;
         glyph_run_to_svg(&run, fontunit)
@@ -226,7 +226,7 @@ impl FontFace {
         &'a self,
         text: &str,
         mut options: FontOptions<'a>,
-    ) -> Result<GlyphRun, Error> {
+    ) -> Result<GlyphRun, FontError> {
         options.font = Some(FontRef::Loaded(self));
         crate::commands::text2commands(text, options)
     }
@@ -236,7 +236,7 @@ impl FontFace {
         &'a self,
         text: &str,
         options: FontOptions<'a>,
-    ) -> Result<f64, Error> {
+    ) -> Result<f64, FontError> {
         self.engine().with_options(options).measure(text)
     }
 
@@ -245,7 +245,7 @@ impl FontFace {
         &'a self,
         text: &str,
         options: FontOptions<'a>,
-    ) -> Result<crate::LayoutMetrics, Error> {
+    ) -> Result<crate::LayoutMetrics, FontError> {
         self.engine().with_options(options).measure_layout(text)
     }
 
@@ -370,13 +370,13 @@ impl FontFamily {
         face_id: impl Into<String>,
         descriptor: FontFaceDescriptor,
         total_size: usize,
-    ) -> Result<(), Error> {
+    ) -> Result<(), FontError> {
         let face_id = face_id.into();
         if self.pending_faces.contains_key(&face_id) {
-            return Err(Error::new(
-                ErrorKind::AlreadyExists,
-                format!("pending font face already exists: {face_id}"),
-            ));
+            return Err(FontError::Io {
+                kind: std::io::ErrorKind::AlreadyExists,
+                message: format!("pending font face already exists: {face_id}"),
+            });
         }
         let buffer = ChunkedFontBuffer::new(total_size)?;
         self.pending_faces
@@ -390,36 +390,30 @@ impl FontFamily {
         face_id: &str,
         offset: usize,
         bytes: &[u8],
-    ) -> Result<bool, Error> {
-        let pending = self.pending_faces.get_mut(face_id).ok_or_else(|| {
-            Error::new(
-                ErrorKind::NotFound,
-                format!("unknown pending font face: {face_id}"),
-            )
-        })?;
+    ) -> Result<bool, FontError> {
+        let pending = self
+            .pending_faces
+            .get_mut(face_id)
+            .ok_or_else(|| FontError::not_found(format!("unknown pending font face: {face_id}")))?;
         pending.buffer.append(offset, bytes)?;
         Ok(pending.buffer.is_complete())
     }
 
     /// Returns missing byte ranges for a pending chunked face.
-    pub fn missing_ranges(&self, face_id: &str) -> Result<Vec<(usize, usize)>, Error> {
-        let pending = self.pending_faces.get(face_id).ok_or_else(|| {
-            Error::new(
-                ErrorKind::NotFound,
-                format!("unknown pending font face: {face_id}"),
-            )
-        })?;
+    pub fn missing_ranges(&self, face_id: &str) -> Result<Vec<(usize, usize)>, FontError> {
+        let pending = self
+            .pending_faces
+            .get(face_id)
+            .ok_or_else(|| FontError::not_found(format!("unknown pending font face: {face_id}")))?;
         Ok(pending.buffer.missing_ranges())
     }
 
     /// Finalizes a chunked face and moves it into the cache.
-    pub fn finalize_chunked_face(&mut self, face_id: &str) -> Result<&FontFace, Error> {
-        let pending = self.pending_faces.get(face_id).ok_or_else(|| {
-            Error::new(
-                ErrorKind::NotFound,
-                format!("unknown pending font face: {face_id}"),
-            )
-        })?;
+    pub fn finalize_chunked_face(&mut self, face_id: &str) -> Result<&FontFace, FontError> {
+        let pending = self
+            .pending_faces
+            .get(face_id)
+            .ok_or_else(|| FontError::not_found(format!("unknown pending font face: {face_id}")))?;
         let descriptor = pending.descriptor.clone();
         let bytes = pending.buffer.to_vec()?;
         let font = FontFile::from_buffer(&bytes)?.current_face()?;
@@ -486,7 +480,7 @@ impl FontFamily {
     pub(crate) fn resolve_font_options(
         &self,
         options: &FontOptions<'_>,
-    ) -> Result<&FontFace, Error> {
+    ) -> Result<&FontFace, FontError> {
         self.resolve_face(
             options.font_family,
             options.font_name,
@@ -495,17 +489,14 @@ impl FontFamily {
             options.font_stretch,
         )
         .ok_or_else(|| {
-            Error::new(
-                ErrorKind::NotFound,
-                format!(
-                    "no cached font face matched family={:?} name={:?}",
-                    options.font_family, options.font_name
-                ),
-            )
+            FontError::not_found(format!(
+                "no cached font face matched family={:?} name={:?}",
+                options.font_family, options.font_name
+            ))
         })
     }
 
-    pub fn text2svg(&self, text: &str, fontsize: f64, fontunit: &str) -> Result<String, Error> {
+    pub fn text2svg(&self, text: &str, fontsize: f64, fontunit: &str) -> Result<String, FontError> {
         let options = self.options().with_font_size(fontsize as f32);
         self.text2svg_with_options(text, fontunit, options)
     }
@@ -515,7 +506,7 @@ impl FontFamily {
         text: &str,
         fontunit: &str,
         mut options: FontOptions<'a>,
-    ) -> Result<String, Error> {
+    ) -> Result<String, FontError> {
         if options.font_family.is_none() {
             options.font_family = Some(self.name());
         }
@@ -527,7 +518,7 @@ impl FontFamily {
         &'a self,
         text: &str,
         mut options: FontOptions<'a>,
-    ) -> Result<GlyphRun, Error> {
+    ) -> Result<GlyphRun, FontError> {
         if options.font_family.is_none() {
             options.font_family = Some(self.name());
         }
@@ -543,7 +534,7 @@ impl FontFamily {
         &'a self,
         text: &str,
         options: FontOptions<'a>,
-    ) -> Result<crate::SvgGlyphRun, Error> {
+    ) -> Result<crate::SvgGlyphRun, FontError> {
         let result = self.layout_text_with_fallback(text, options)?;
         Ok(crate::SvgGlyphRun {
             run: result.run,
@@ -559,7 +550,7 @@ impl FontFamily {
         &'a self,
         text: &str,
         mut options: FontOptions<'a>,
-    ) -> Result<crate::mapped::ShapedText, Error> {
+    ) -> Result<crate::mapped::ShapedText, FontError> {
         if options.font_family.is_none() {
             options.font_family = Some(self.name());
         }
@@ -577,17 +568,16 @@ impl FontFamily {
         text: &str,
         mut options: FontOptions<'a>,
         direction: TextDirection,
-    ) -> Result<crate::mapped::ShapedText, Error> {
+    ) -> Result<crate::mapped::ShapedText, FontError> {
         options.text_direction = direction;
         if self.faces.is_empty() {
-            return Err(Error::new(
-                ErrorKind::NotFound,
-                format!("no cached font face matched family={:?}", self.name()),
-            ));
+            return Err(FontError::not_found(format!(
+                "no cached font face matched family={:?}",
+                self.name()
+            )));
         }
         if !options.font_size.is_finite() || options.font_size <= 0.0 {
-            return Err(Error::new(
-                ErrorKind::InvalidInput,
+            return Err(FontError::invalid_input(
                 "font_size must be a positive finite value",
             ));
         }
@@ -603,13 +593,10 @@ impl FontFamily {
             options.font_stretch,
         );
         if candidate_indices.is_empty() {
-            return Err(Error::new(
-                ErrorKind::NotFound,
-                format!(
-                    "no cached font face matched family={:?} name={:?}",
-                    options.font_family, options.font_name
-                ),
-            ));
+            return Err(FontError::not_found(format!(
+                "no cached font face matched family={:?} name={:?}",
+                options.font_family, options.font_name
+            )));
         }
 
         let mut glyphs = Vec::new();
@@ -622,8 +609,7 @@ impl FontFamily {
         for (unit, source) in sourced_text_units(text) {
             match unit {
                 fontreader::ParsedTextUnit::Newline | fontreader::ParsedTextUnit::Tab => {
-                    return Err(Error::new(
-                        ErrorKind::Unsupported,
+                    return Err(FontError::unsupported(
                         "BiDi run cannot contain tabs or line breaks",
                     ));
                 }
@@ -681,7 +667,7 @@ impl FontFamily {
         cursor_x: &mut f32,
         cursor_y: &mut f32,
         options: &FontOptions<'a>,
-    ) -> Result<(), Error> {
+    ) -> Result<(), FontError> {
         let Some(face_index) = *pending_face else {
             pending_segment.clear();
             return Ok(());
@@ -723,18 +709,17 @@ impl FontFamily {
         &'a self,
         text: &str,
         mut options: FontOptions<'a>,
-    ) -> Result<crate::vertical_mapped::VerticalMappedLayout, Error> {
+    ) -> Result<crate::vertical_mapped::VerticalMappedLayout, FontError> {
         use crate::vertical_mapped::{VerticalGroup, VerticalMappedLayout};
         crate::fontengine::validate_single_line(text, "mixed vertical LTR")?;
         if self.faces.is_empty() {
-            return Err(Error::new(
-                ErrorKind::NotFound,
-                format!("no cached font face matched family={:?}", self.name()),
-            ));
+            return Err(FontError::not_found(format!(
+                "no cached font face matched family={:?}",
+                self.name()
+            )));
         }
         if !options.font_size.is_finite() || options.font_size <= 0.0 {
-            return Err(Error::new(
-                ErrorKind::InvalidInput,
+            return Err(FontError::invalid_input(
                 "font_size must be a positive finite value",
             ));
         }
@@ -749,13 +734,10 @@ impl FontFamily {
             options.font_stretch,
         );
         if candidate_indices.is_empty() {
-            return Err(Error::new(
-                ErrorKind::NotFound,
-                format!(
-                    "no cached font face matched family={:?} name={:?}",
-                    options.font_family, options.font_name
-                ),
-            ));
+            return Err(FontError::not_found(format!(
+                "no cached font face matched family={:?} name={:?}",
+                options.font_family, options.font_name
+            )));
         }
 
         let mut glyphs = Vec::new();
@@ -796,8 +778,7 @@ impl FontFamily {
                     0.0
                 };
                 if !shift_x.is_finite() {
-                    return Err(Error::new(
-                        ErrorKind::InvalidInput,
+                    return Err(FontError::invalid_input(
                         "mixed vertical centering overflow",
                     ));
                 }
@@ -831,8 +812,7 @@ impl FontFamily {
                 };
                 let translation = (pen_x + shift_x, pen_y);
                 if !translation.0.is_finite() || !translation.1.is_finite() {
-                    return Err(Error::new(
-                        ErrorKind::InvalidInput,
+                    return Err(FontError::invalid_input(
                         "mixed vertical translation overflow",
                     ));
                 }
@@ -849,8 +829,7 @@ impl FontFamily {
                         || !advance_x.is_finite()
                         || !advance_y.is_finite()
                     {
-                        return Err(Error::new(
-                            ErrorKind::InvalidInput,
+                        return Err(FontError::invalid_input(
                             "mixed vertical glyph or advance overflow",
                         ));
                     }
@@ -872,10 +851,7 @@ impl FontFamily {
                 pen_x += advance_x;
                 pen_y += advance_y;
                 if !pen_x.is_finite() || !pen_y.is_finite() {
-                    return Err(Error::new(
-                        ErrorKind::InvalidInput,
-                        "mixed vertical pen overflow",
-                    ));
+                    return Err(FontError::invalid_input("mixed vertical pen overflow"));
                 }
                 byte_start += sub_text.len();
                 group_index += 1;
@@ -894,12 +870,12 @@ impl FontFamily {
         &'a self,
         text: &str,
         mut options: FontOptions<'a>,
-    ) -> Result<(GlyphRun, usize), Error> {
+    ) -> Result<(GlyphRun, usize), FontError> {
         if self.faces.is_empty() {
-            return Err(Error::new(
-                ErrorKind::NotFound,
-                format!("no cached font face matched family={:?}", self.name()),
-            ));
+            return Err(FontError::not_found(format!(
+                "no cached font face matched family={:?}",
+                self.name()
+            )));
         }
         if options.font_family.is_none() {
             options.font_family = Some(self.name());
@@ -912,13 +888,10 @@ impl FontFamily {
             options.font_stretch,
         );
         if candidate_indices.is_empty() {
-            return Err(Error::new(
-                ErrorKind::NotFound,
-                format!(
-                    "no cached font face matched family={:?} name={:?}",
-                    options.font_family, options.font_name
-                ),
-            ));
+            return Err(FontError::not_found(format!(
+                "no cached font face matched family={:?} name={:?}",
+                options.font_family, options.font_name
+            )));
         }
         let mut chosen = candidate_indices[0];
         if let Some(first_unit) = fontreader::Font::parse_text_units_for_fallback(text)
@@ -978,12 +951,12 @@ impl FontFamily {
         &'a self,
         text: &str,
         options: FontOptions<'a>,
-    ) -> Result<GlyphRun, Error> {
+    ) -> Result<GlyphRun, FontError> {
         self.text2glyph_run(text, options)
     }
 
     /// Measures text with default family options.
-    pub fn measure(&self, text: &str) -> Result<f64, Error> {
+    pub fn measure(&self, text: &str) -> Result<f64, FontError> {
         self.measure_with_options(text, self.options())
     }
 
@@ -992,7 +965,7 @@ impl FontFamily {
         &'a self,
         text: &str,
         mut options: FontOptions<'a>,
-    ) -> Result<f64, Error> {
+    ) -> Result<f64, FontError> {
         if options.font_family.is_none() {
             options.font_family = Some(self.name());
         }
@@ -1006,7 +979,7 @@ impl FontFamily {
         &self,
         text: &str,
         options: FontOptions<'_>,
-    ) -> Result<Vec<usize>, Error> {
+    ) -> Result<Vec<usize>, FontError> {
         let candidate_indices = self.face_candidate_indices(
             options.font_family,
             options.font_name,
@@ -1015,13 +988,10 @@ impl FontFamily {
             options.font_stretch,
         );
         if candidate_indices.is_empty() {
-            return Err(Error::new(
-                ErrorKind::NotFound,
-                format!(
-                    "no cached font face matched family={:?} name={:?}",
-                    options.font_family, options.font_name
-                ),
-            ));
+            return Err(FontError::not_found(format!(
+                "no cached font face matched family={:?} name={:?}",
+                options.font_family, options.font_name
+            )));
         }
 
         let mut pending_face: Option<usize> = None;
@@ -1051,7 +1021,7 @@ impl FontFamily {
         &'a self,
         text: &str,
         options: FontOptions<'a>,
-    ) -> Result<FamilyLayoutResult, Error> {
+    ) -> Result<FamilyLayoutResult, FontError> {
         self.layout_text_with_fallback_impl(text, options, false)
     }
 
@@ -1060,17 +1030,16 @@ impl FontFamily {
         text: &str,
         mut options: FontOptions<'a>,
         mapped: bool,
-    ) -> Result<FamilyLayoutResult, Error> {
+    ) -> Result<FamilyLayoutResult, FontError> {
         if self.faces.is_empty() {
-            return Err(Error::new(
-                ErrorKind::NotFound,
-                format!("no cached font face matched family={:?}", self.name()),
-            ));
+            return Err(FontError::not_found(format!(
+                "no cached font face matched family={:?}",
+                self.name()
+            )));
         }
 
         if !options.font_size.is_finite() || options.font_size <= 0.0 {
-            return Err(Error::new(
-                ErrorKind::InvalidInput,
+            return Err(FontError::invalid_input(
                 "font_size must be a positive finite value",
             ));
         }
@@ -1082,8 +1051,7 @@ impl FontFamily {
 
         let line_height = options.line_height.unwrap_or(options.font_size);
         if !line_height.is_finite() || line_height <= 0.0 {
-            return Err(Error::new(
-                ErrorKind::InvalidInput,
+            return Err(FontError::invalid_input(
                 "line_height must be a positive finite value",
             ));
         }
@@ -1096,13 +1064,10 @@ impl FontFamily {
             options.font_stretch,
         );
         if candidate_indices.is_empty() {
-            return Err(Error::new(
-                ErrorKind::NotFound,
-                format!(
-                    "no cached font face matched family={:?} name={:?}",
-                    options.font_family, options.font_name
-                ),
-            ));
+            return Err(FontError::not_found(format!(
+                "no cached font face matched family={:?} name={:?}",
+                options.font_family, options.font_name
+            )));
         }
 
         let mut glyphs = Vec::new();
@@ -1217,7 +1182,7 @@ impl FontFamily {
         cursor_x: &mut f32,
         cursor_y: &mut f32,
         options: &FontOptions<'a>,
-    ) -> Result<(), Error> {
+    ) -> Result<(), FontError> {
         let Some(face_index) = *pending_face else {
             pending_segment.clear();
             return Ok(());

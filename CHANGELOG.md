@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+### Breaking Changes (0.1.0-M1)
+
+- **Structured error type `FontError`**: Public loading, shaping, measurement, and layout APIs now return `Result<T, FontError>` instead of `Result<T, std::io::Error>`. `FontError` implements `Display`, `std::error::Error`, `From<std::io::Error>`, `From<FontError> for std::io::Error`, and `FontError::kind(&self) -> std::io::ErrorKind`, and exposes structured variants including `FontError::ResourceLimit { resource, actual, limit }`, `InvalidFont`, `InvalidInput`, `Unsupported`, `NotFound`, `UnexpectedEof`, and `Io`.
+- **Removed deprecated aliases**: Removed `fontcore::commads`, `fontcore::LoadedFont`, and `fontload` / `fontload_buffer` / `fontload_file` / `fontload_net` (use `commands`, `FontFace`, and `load_font*` / `FontFile::from_*` instead).
+- **Extensible enums marked `#[non_exhaustive]`**: Added `#[non_exhaustive]` to `FontError`, `FontSource`, `GlyphLayer`, `GlyphPaint`, `GlyphGradientSpread`, `GlyphGradientUnits`, `PathPaintMode`, `RasterGlyphSource`, `GlyphFlow`, `TextDirection`, `FontStyle`, `FontVariant`, `FontRef`, `ShapingPolicy`, `WrapMode`, `TextAlignment`, `LineBreakKind`, `BidiBaseDirection`, `CaretAffinity`, `CaretQuality`, `CaretSource`, and `RubyAlignment`.
+
 ## 0.0.23 - 2026-11-28
 
 ### Japanese Typesetting & Vertical Layout

@@ -1,18 +1,18 @@
 //! File and collection entry points for the public API.
 
+use crate::error::FontError;
 use crate::fontface::FontFace;
 use crate::fontreader;
 use crate::limits::DecodeLimits;
+use std::io::ErrorKind;
 #[cfg(not(target_arch = "wasm32"))]
-use std::io::Read;
-#[cfg(not(target_arch = "wasm32"))]
-use std::io::Write;
-use std::io::{Error, ErrorKind};
+use std::io::{Error, Read, Write};
 #[cfg(not(target_arch = "wasm32"))]
 use std::net::TcpStream;
 use std::path::Path;
 
 /// Source used by [`open_font`] and [`load_font`].
+#[non_exhaustive]
 pub enum FontSource<'a> {
     /// Load from a filesystem path.
     File(&'a Path),
@@ -28,7 +28,7 @@ pub struct FontFile {
 
 impl FontFile {
     /// Opens a font file from disk.
-    pub fn from_file(path: impl AsRef<Path>) -> Result<Self, Error> {
+    pub fn from_file(path: impl AsRef<Path>) -> Result<Self, FontError> {
         Self::from_file_with_limits(path, DecodeLimits::default())
     }
 
@@ -36,7 +36,7 @@ impl FontFile {
     pub fn from_file_with_limits(
         path: impl AsRef<Path>,
         limits: DecodeLimits,
-    ) -> Result<Self, Error> {
+    ) -> Result<Self, FontError> {
         let font = fontreader::Font::get_font_from_file_with_limits(
             &path.as_ref().to_path_buf(),
             &limits,
@@ -45,18 +45,18 @@ impl FontFile {
     }
 
     /// Opens a font from bytes already loaded in memory.
-    pub fn from_buffer(buffer: &[u8]) -> Result<Self, Error> {
+    pub fn from_buffer(buffer: &[u8]) -> Result<Self, FontError> {
         Self::from_buffer_with_limits(buffer, DecodeLimits::default())
     }
 
     /// Opens a font from bytes with explicit resource limits.
-    pub fn from_buffer_with_limits(buffer: &[u8], limits: DecodeLimits) -> Result<Self, Error> {
+    pub fn from_buffer_with_limits(buffer: &[u8], limits: DecodeLimits) -> Result<Self, FontError> {
         let font = fontreader::Font::get_font_from_buffer_with_limits(buffer, &limits)?;
         Ok(Self { font })
     }
 
     /// Opens a font from a generic [`FontSource`].
-    pub fn from_source(source: FontSource<'_>) -> Result<Self, Error> {
+    pub fn from_source(source: FontSource<'_>) -> Result<Self, FontError> {
         match source {
             FontSource::File(path) => Self::from_file(path),
             FontSource::Buffer(buffer) => Self::from_buffer(buffer),
@@ -67,14 +67,13 @@ impl FontFile {
     pub fn from_source_with_limits(
         source: FontSource<'_>,
         limits: DecodeLimits,
-    ) -> Result<Self, Error> {
+    ) -> Result<Self, FontError> {
         match source {
             FontSource::File(path) => {
                 #[cfg(target_arch = "wasm32")]
                 {
                     let _ = path;
-                    Err(Error::new(
-                        ErrorKind::Unsupported,
+                    Err(FontError::unsupported(
                         "file font loading is not supported on wasm32",
                     ))
                 }
@@ -91,12 +90,11 @@ impl FontFile {
     /// Opens a font over plain `http://`.
     ///
     /// This is not available on `wasm32`.
-    pub fn from_net(url: &str) -> Result<Self, Error> {
+    pub fn from_net(url: &str) -> Result<Self, FontError> {
         #[cfg(target_arch = "wasm32")]
         {
             let _ = url;
-            return Err(Error::new(
-                ErrorKind::Unsupported,
+            return Err(FontError::unsupported(
                 "network font loading is not supported on wasm32",
             ));
         }
@@ -114,20 +112,19 @@ impl FontFile {
     }
 
     /// Returns one face by index.
-    pub fn face(&self, index: usize) -> Result<FontFace, Error> {
+    pub fn face(&self, index: usize) -> Result<FontFace, FontError> {
         let mut font = self.font.clone();
-        font.set_font(index)
-            .map_err(|message| Error::new(ErrorKind::InvalidInput, message))?;
+        font.set_font(index).map_err(FontError::invalid_input)?;
         Ok(FontFace::from_font(font))
     }
 
     /// Returns the currently selected face.
-    pub fn current_face(&self) -> Result<FontFace, Error> {
+    pub fn current_face(&self) -> Result<FontFace, FontError> {
         self.face(self.font.get_font_number())
     }
 
     /// Returns all faces in the file or collection.
-    pub fn faces(&self) -> Result<Vec<FontFace>, Error> {
+    pub fn faces(&self) -> Result<Vec<FontFace>, FontError> {
         let mut faces = Vec::with_capacity(self.face_count());
         for index in 0..self.face_count() {
             faces.push(self.face(index)?);
@@ -153,7 +150,7 @@ impl FontFile {
 }
 
 /// Opens a [`FontFile`] from disk.
-pub fn open_font_from_file(path: impl AsRef<Path>) -> Result<FontFile, Error> {
+pub fn open_font_from_file(path: impl AsRef<Path>) -> Result<FontFile, FontError> {
     FontFile::from_file(path)
 }
 
@@ -161,12 +158,12 @@ pub fn open_font_from_file(path: impl AsRef<Path>) -> Result<FontFile, Error> {
 pub fn open_font_from_file_with_limits(
     path: impl AsRef<Path>,
     limits: DecodeLimits,
-) -> Result<FontFile, Error> {
+) -> Result<FontFile, FontError> {
     FontFile::from_file_with_limits(path, limits)
 }
 
 /// Opens a [`FontFile`] from memory.
-pub fn open_font_from_buffer(buffer: &[u8]) -> Result<FontFile, Error> {
+pub fn open_font_from_buffer(buffer: &[u8]) -> Result<FontFile, FontError> {
     FontFile::from_buffer(buffer)
 }
 
@@ -174,22 +171,22 @@ pub fn open_font_from_buffer(buffer: &[u8]) -> Result<FontFile, Error> {
 pub fn open_font_from_buffer_with_limits(
     buffer: &[u8],
     limits: DecodeLimits,
-) -> Result<FontFile, Error> {
+) -> Result<FontFile, FontError> {
     FontFile::from_buffer_with_limits(buffer, limits)
 }
 
 /// Opens a [`FontFile`] from plain `http://`.
-pub fn open_font_from_net(url: &str) -> Result<FontFile, Error> {
+pub fn open_font_from_net(url: &str) -> Result<FontFile, FontError> {
     FontFile::from_net(url)
 }
 
 /// Opens a [`FontFile`] from a generic [`FontSource`].
-pub fn open_font(source: FontSource<'_>) -> Result<FontFile, Error> {
+pub fn open_font(source: FontSource<'_>) -> Result<FontFile, FontError> {
     FontFile::from_source(source)
 }
 
 /// Loads the current face from a file.
-pub fn load_font_from_file(path: impl AsRef<Path>) -> Result<FontFace, Error> {
+pub fn load_font_from_file(path: impl AsRef<Path>) -> Result<FontFace, FontError> {
     FontFile::from_file(path)?.current_face()
 }
 
@@ -197,12 +194,12 @@ pub fn load_font_from_file(path: impl AsRef<Path>) -> Result<FontFace, Error> {
 pub fn load_font_from_file_with_limits(
     path: impl AsRef<Path>,
     limits: DecodeLimits,
-) -> Result<FontFace, Error> {
+) -> Result<FontFace, FontError> {
     FontFile::from_file_with_limits(path, limits)?.current_face()
 }
 
 /// Loads the current face from an in-memory buffer.
-pub fn load_font_from_buffer(buffer: &[u8]) -> Result<FontFace, Error> {
+pub fn load_font_from_buffer(buffer: &[u8]) -> Result<FontFace, FontError> {
     FontFile::from_buffer(buffer)?.current_face()
 }
 
@@ -210,42 +207,18 @@ pub fn load_font_from_buffer(buffer: &[u8]) -> Result<FontFace, Error> {
 pub fn load_font_from_buffer_with_limits(
     buffer: &[u8],
     limits: DecodeLimits,
-) -> Result<FontFace, Error> {
+) -> Result<FontFace, FontError> {
     FontFile::from_buffer_with_limits(buffer, limits)?.current_face()
 }
 
 /// Loads the current face from plain `http://`.
-pub fn load_font_from_net(url: &str) -> Result<FontFace, Error> {
+pub fn load_font_from_net(url: &str) -> Result<FontFace, FontError> {
     FontFile::from_net(url)?.current_face()
 }
 
 /// Loads the current face from a generic [`FontSource`].
-pub fn load_font(source: FontSource<'_>) -> Result<FontFace, Error> {
+pub fn load_font(source: FontSource<'_>) -> Result<FontFace, FontError> {
     FontFile::from_source(source)?.current_face()
-}
-
-#[cfg(feature = "raw")]
-#[deprecated(note = "use `load_font_from_file()` instead")]
-pub fn fontload_file(path: impl AsRef<Path>) -> Result<FontFace, Error> {
-    load_font_from_file(path)
-}
-
-#[cfg(feature = "raw")]
-#[deprecated(note = "use `load_font_from_buffer()` instead")]
-pub fn fontload_buffer(buffer: &[u8]) -> Result<FontFace, Error> {
-    load_font_from_buffer(buffer)
-}
-
-#[cfg(feature = "raw")]
-#[deprecated(note = "use `load_font_from_net()` instead")]
-pub fn fontload_net(url: &str) -> Result<FontFace, Error> {
-    load_font_from_net(url)
-}
-
-#[cfg(feature = "raw")]
-#[deprecated(note = "use `load_font()` instead")]
-pub fn fontload(source: FontSource<'_>) -> Result<FontFace, Error> {
-    load_font(source)
 }
 
 /// Collects a font file incrementally before decoding it.
@@ -258,24 +231,23 @@ pub struct ChunkedFontBuffer {
 
 impl ChunkedFontBuffer {
     /// Creates an empty buffer for a known final font size.
-    pub fn new(total_size: usize) -> Result<Self, Error> {
+    pub fn new(total_size: usize) -> Result<Self, FontError> {
         Self::new_with_limits(total_size, DecodeLimits::default())
     }
 
     /// Creates an empty buffer while enforcing an allocation limit.
-    pub fn new_with_limits(total_size: usize, limits: DecodeLimits) -> Result<Self, Error> {
+    pub fn new_with_limits(total_size: usize, limits: DecodeLimits) -> Result<Self, FontError> {
         if total_size == 0 {
-            return Err(Error::new(
-                ErrorKind::InvalidInput,
+            return Err(FontError::invalid_input(
                 "chunked font buffer size must be greater than zero",
             ));
         }
         if total_size > limits.max_input_bytes {
-            return Err(crate::limits::resource_limit(
-                "chunked font buffer",
-                total_size,
-                limits.max_input_bytes,
-            ));
+            return Err(FontError::ResourceLimit {
+                resource: "chunked font buffer".to_string(),
+                actual: total_size,
+                limit: limits.max_input_bytes,
+            });
         }
 
         Ok(Self {
@@ -302,17 +274,16 @@ impl ChunkedFontBuffer {
     }
 
     /// Appends one chunk at the given byte offset.
-    pub fn append(&mut self, offset: usize, bytes: &[u8]) -> Result<(), Error> {
+    pub fn append(&mut self, offset: usize, bytes: &[u8]) -> Result<(), FontError> {
         if bytes.is_empty() {
             return Ok(());
         }
 
         let end = offset
             .checked_add(bytes.len())
-            .ok_or_else(|| Error::new(ErrorKind::InvalidInput, "chunk offset overflow"))?;
+            .ok_or_else(|| FontError::invalid_input("chunk offset overflow"))?;
         if end > self.total_size {
-            return Err(Error::new(
-                ErrorKind::InvalidInput,
+            return Err(FontError::invalid_input(
                 "chunk is out of range for the target font buffer",
             ));
         }
@@ -321,8 +292,7 @@ impl ChunkedFontBuffer {
             let position = offset + index;
             if self.filled[position] {
                 if self.data[position] != byte {
-                    return Err(Error::new(
-                        ErrorKind::InvalidData,
+                    return Err(FontError::invalid_font(
                         "conflicting chunk data for the same byte range",
                     ));
                 }
@@ -361,52 +331,52 @@ impl ChunkedFontBuffer {
     }
 
     /// Clones the complete font bytes.
-    pub fn to_vec(&self) -> Result<Vec<u8>, Error> {
+    pub fn to_vec(&self) -> Result<Vec<u8>, FontError> {
         if !self.is_complete() {
-            return Err(Error::new(
-                ErrorKind::WouldBlock,
-                "font buffer is incomplete; append all chunks before decoding",
-            ));
+            return Err(FontError::Io {
+                kind: ErrorKind::WouldBlock,
+                message: "font buffer is incomplete; append all chunks before decoding".to_string(),
+            });
         }
 
         Ok(self.data.clone())
     }
 
     /// Decodes the collected bytes as a [`FontFile`].
-    pub fn load_font_file(&self) -> Result<FontFile, Error> {
+    pub fn load_font_file(&self) -> Result<FontFile, FontError> {
         let bytes = self.to_vec()?;
         open_font_from_buffer(&bytes)
     }
 
     /// Decodes the collected bytes and returns the current face.
-    pub fn load_font_face(&self) -> Result<FontFace, Error> {
+    pub fn load_font_face(&self) -> Result<FontFace, FontError> {
         self.load_font_file()?.current_face()
     }
 
     #[cfg(feature = "raw")]
-    pub fn load_font(&self) -> Result<FontFace, Error> {
+    pub fn load_font(&self) -> Result<FontFace, FontError> {
         self.load_font_face()
     }
 
     /// Consumes the buffer and decodes it as a [`FontFile`].
-    pub fn into_font_file(self) -> Result<FontFile, Error> {
+    pub fn into_font_file(self) -> Result<FontFile, FontError> {
         if !self.is_complete() {
-            return Err(Error::new(
-                ErrorKind::WouldBlock,
-                "font buffer is incomplete; append all chunks before decoding",
-            ));
+            return Err(FontError::Io {
+                kind: ErrorKind::WouldBlock,
+                message: "font buffer is incomplete; append all chunks before decoding".to_string(),
+            });
         }
 
         open_font_from_buffer(&self.data)
     }
 
     /// Consumes the buffer and returns the current face.
-    pub fn into_font_face(self) -> Result<FontFace, Error> {
+    pub fn into_font_face(self) -> Result<FontFace, FontError> {
         self.into_font_file()?.current_face()
     }
 
     #[cfg(feature = "raw")]
-    pub fn into_loaded_font(self) -> Result<FontFace, Error> {
+    pub fn into_loaded_font(self) -> Result<FontFace, FontError> {
         self.into_font_face()
     }
 }
