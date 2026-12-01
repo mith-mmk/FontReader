@@ -101,9 +101,9 @@
 
 ### 0.1-M4: UAX #24 汎用スクリプト分割と言語・ロケール拡充
 
-- [ ] Unicode `Script` / `Script_Extensions` 静的テーブルと UAX #24 スクリプトラン分割（`Common` / `Inherited` 解決含む）を実装する
-- [ ] ギリシャ語（`grek`）・キリル文字（`cyrl`: `BGR`/`SRB` `locl`）、中国語ロケール変種（`ZHS` / `ZHT` / `ZHH`）＋注音符号（`bopo`）、チベット語（`bo`/`dz` 自動マッピング）、アイヌ語仮名（`U+31F0–31FF`・小書き仮名+半濁点回帰）を整備する
-- [ ] アルメニア語（`armn`）・ジョージア語（`geor`）・エチオピア文字（`ethi`）・ヘブライ文字（`hebr`）・シリア文字（`syrc`）の汎用スクリプト分割と合成 fixture 回帰を追加する
+- [x] Unicode `Script` / `Script_Extensions` 静的テーブルと UAX #24 スクリプトラン分割（`Common` / `Inherited` 解決含む）を実装する
+- [x] ギリシャ語（`grek`）・キリル文字（`cyrl`: `BGR`/`SRB` `locl`）、中国語ロケール変種（`ZHS` / `ZHT` / `ZHH`）＋注音符号（`bopo`）、チベット語（`bo`/`dz` 自動マッピング）、アイヌ語仮名（`U+31F0–31FF`・小書き仮名+半濁点回帰）を整備する
+- [x] アルメニア語（`armn`）・ジョージア語（`geor`）・エチオピア文字（`ethi`）・ヘブライ文字（`hebr`）・シリア文字（`syrc`）の汎用スクリプト分割と合成 fixture 回帰を追加する
 
 受入条件: 混在スクリプト文字列でスクリプト境界・`locl` 選択が崩れず、合成 fixture 回帰および Unicode 生成データチェックを通過すること。
 

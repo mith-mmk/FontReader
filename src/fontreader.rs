@@ -1679,6 +1679,132 @@ impl Font {
 
         #[cfg(feature = "layout")]
         if self.current_gsub().is_some() {
+            let run_text: String = glyphs.iter().map(|glyph| glyph.ch).collect();
+            let script_runs = crate::unicode::segment_script_runs(&run_text);
+            // Group consecutive UAX #24 runs that share the same OpenType script tag
+            // (e.g. Hiragana + Katakana -> `kana`).
+            let mut grouped_ranges: Vec<(std::ops::Range<usize>, crate::unicode::UnicodeScript)> =
+                Vec::new();
+            let mut char_to_glyph_idx = Vec::with_capacity(glyphs.len() + 1);
+            let mut byte_acc = 0usize;
+            for glyph in glyphs.iter() {
+                char_to_glyph_idx.push(byte_acc);
+                byte_acc += glyph.ch.len_utf8();
+            }
+            char_to_glyph_idx.push(byte_acc);
+
+            for run in script_runs {
+                let start_idx = char_to_glyph_idx
+                    .binary_search(&run.byte_range.start)
+                    .unwrap_or(0);
+                let end_idx = char_to_glyph_idx
+                    .binary_search(&run.byte_range.end)
+                    .unwrap_or(glyphs.len());
+                if start_idx >= end_idx {
+                    continue;
+                }
+                if let Some((prev_range, prev_script)) = grouped_ranges.last_mut() {
+                    if prev_script.primary_opentype_tag() == run.script.primary_opentype_tag()
+                        && prev_range.end == start_idx
+                    {
+                        prev_range.end = end_idx;
+                        continue;
+                    }
+                }
+                grouped_ranges.push((start_idx..end_idx, run.script));
+            }
+
+            let gsub_scripts = &self.current_gsub().unwrap().scripts.scripts;
+            let distinct_matching_scripts = grouped_ranges
+                .iter()
+                .filter_map(|(_, script)| script.primary_opentype_tag())
+                .map(u32::from_be_bytes)
+                .filter(|tag| {
+                    *tag != u32::from_be_bytes(*b"DFLT")
+                        && gsub_scripts.iter().any(|s| s.script_tag == *tag)
+                })
+                .collect::<std::collections::HashSet<u32>>()
+                .len();
+
+            if grouped_ranges.len() > 1 && distinct_matching_scripts > 1 {
+                let all_glyphs = std::mem::take(glyphs);
+                for (range, run_script) in grouped_ranges {
+                    let mut sub_glyphs = all_glyphs[range].to_vec();
+                    let sub_locale_buf: Option<[u8; 4]> = run_script.primary_opentype_tag();
+                    let sub_locale_str = sub_locale_buf
+                        .as_ref()
+                        .and_then(|tag| std::str::from_utf8(tag).ok());
+                    let effective_locale = match (locale, sub_locale_str) {
+                        (Some(loc), Some(tag)) => {
+                            let loc_scripts = crate::unicode::script::locale_to_script_tags(loc);
+                            let tag_u32 = u32::from_be_bytes(sub_locale_buf.unwrap());
+                            if loc_scripts.is_empty() || loc_scripts.contains(&tag_u32) {
+                                Some(loc)
+                            } else {
+                                Some(tag)
+                            }
+                        }
+                        (Some(loc), None) => Some(loc),
+                        (None, Some(tag)) => Some(tag),
+                        (None, None) => None,
+                    };
+                    self.flush_single_script_run(
+                        output,
+                        &mut sub_glyphs,
+                        effective_locale,
+                        is_right_to_left,
+                        font_variant,
+                        orientation,
+                        allow_old_hangul,
+                        custom_features,
+                        variation_coords,
+                    );
+                }
+                return;
+            }
+
+            let single_tag_buf = grouped_ranges
+                .first()
+                .and_then(|(_, script)| script.primary_opentype_tag());
+            let single_tag_str = single_tag_buf
+                .as_ref()
+                .and_then(|tag| std::str::from_utf8(tag).ok());
+            let effective_locale = locale.or(single_tag_str);
+            self.flush_single_script_run(
+                output,
+                glyphs,
+                effective_locale,
+                is_right_to_left,
+                font_variant,
+                orientation,
+                allow_old_hangul,
+                custom_features,
+                variation_coords,
+            );
+            return;
+        }
+
+        output.extend(glyphs.drain(..).map(ResolvedTextUnit::Glyph));
+    }
+
+    #[cfg(feature = "layout")]
+    #[allow(clippy::too_many_arguments)]
+    fn flush_single_script_run(
+        &self,
+        output: &mut Vec<ResolvedTextUnit>,
+        glyphs: &mut Vec<ResolvedGlyph>,
+        locale: Option<&str>,
+        is_right_to_left: bool,
+        font_variant: crate::commands::FontVariant,
+        orientation: Option<TextRunMode>,
+        allow_old_hangul: bool,
+        custom_features: &[crate::commands::FontFeatureSetting],
+        variation_coords: &[f32],
+    ) {
+        if glyphs.is_empty() {
+            return;
+        }
+        if self.current_gsub().is_some() {
             if allow_old_hangul
                 && !is_right_to_left
                 && matches!(orientation, None | Some(TextRunMode::Standard))

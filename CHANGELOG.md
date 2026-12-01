@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+### Unicode UAX #24 Script Segmentation & Locale Expansion (0.1.0-M4)
+
+- **Unicode 17.0.0 `Script` / `Script_Extensions` & UAX #24**: Added `tools/generate_scripts.py` (pinned to Unicode 17.0.0 `Scripts.txt`, `ScriptExtensions.txt`, and `PropertyValueAliases.txt`, verified in CI), `UnicodeScript`, `unicode_script`, `script_extensions`, and `segment_script_runs` (`src/unicode/script.rs`) with `Common`, `Inherited`, `Script_Extensions`, and paired-punctuation resolution.
+- **Mixed-script GSUB/GPOS shaping & `locl` coverage**: Wired UAX #24 script-run segmentation into `Font::flush_shaped_glyphs` and unified OpenType script / language-system mapping across `Gsub` and `Gpos`, adding Greek (`grek`/`ELL `), Cyrillic (`cyrl`/`BGR `, `SRB `, `RUS `, `UKR `), Chinese variants (`ZHS `, `ZHT `, `ZHH `) + Bopomofo (`bopo`), Tibetan (`tibt`/`TIB `, `DZN `), Ainu Kana (`U+31F0–31FF` + `U+309A` under `kana`), Armenian (`armn`), Georgian (`geor`), Ethiopic (`ethi`), Hebrew (`hebr`), and Syriac (`syrc`).
+- **Synthetic regression tests**: Added `tests/uax24_scripts_and_locales.rs` covering mixed-script segmentation and synthetic GSUB `locl` / script-selection regressions.
+
 ### Selection, Caret & IME Geometry (0.1.0-M3)
 
 - **`TextRect` & layout rectangle APIs**: Added `TextRect` (`src/geometry.rs`) and `caret_rect(impl Into<TextPosition>)`, `selection_rects(Range<usize>)`, and `range_bounds(Range<usize>)` across `HardLineLayout`, `WrappedLineLayout`, `BidiParagraphLayout`, `VerticalWrappedLayout`, and `AnnotatedLineLayout`.
