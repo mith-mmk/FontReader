@@ -1,5 +1,6 @@
 //! Face-level metadata access and family fallback helpers.
 
+use crate::cache::FontFaceCache;
 use crate::commands::{
     FontOptions, FontRef, FontStretch, FontStyle, FontWeight, GlyphRun, PositionedGlyph,
     TextDirection,
@@ -8,6 +9,7 @@ use crate::error::FontError;
 use crate::fontengine::{glyph_run_to_svg, FontEngine};
 use crate::{fontreader, ChunkedFontBuffer, FontFile};
 use std::collections::HashMap;
+use std::sync::Arc;
 
 /// Describes one face inside a [`FontFamily`].
 #[derive(Debug, Clone)]
@@ -105,39 +107,70 @@ pub struct FontVariationAxis {
 }
 
 /// Public wrapper around one parsed font face.
+///
+/// Cloning a `FontFace` is `O(1)`: parsed tables and per-face shaping/glyph caches
+/// are shared behind an [`Arc`].
 #[derive(Debug, Clone)]
 pub struct FontFace {
+    pub(crate) inner: Arc<FontFaceInner>,
+}
+
+#[derive(Debug)]
+pub(crate) struct FontFaceInner {
     pub(crate) font: fontreader::Font,
+    pub(crate) cache: FontFaceCache,
+    face_index: usize,
+    face_count: usize,
 }
 
 impl FontFace {
+    #[cfg(test)]
     pub(crate) fn from_font(font: fontreader::Font) -> Self {
-        Self { font }
+        let face_index = font.get_font_number();
+        let face_count = font.get_font_count();
+        Self::from_font_with_meta(font, face_index, face_count)
+    }
+
+    pub(crate) fn from_font_with_meta(
+        font: fontreader::Font,
+        face_index: usize,
+        face_count: usize,
+    ) -> Self {
+        Self {
+            inner: Arc::new(FontFaceInner {
+                font,
+                cache: FontFaceCache::new(),
+                face_index,
+                face_count,
+            }),
+        }
     }
 
     /// Returns the family name.
     pub fn family(&self) -> String {
-        self.font.face_family_name()
+        self.font().face_family_name()
     }
 
     /// Returns the full face name, or the family name if unavailable.
     pub fn full_name(&self) -> String {
-        self.font.face_full_name().unwrap_or_else(|| self.family())
+        self.font()
+            .face_full_name()
+            .unwrap_or_else(|| self.family())
     }
 
     /// Returns the OS/2 weight class as a [`FontWeight`].
     pub fn weight(&self) -> FontWeight {
-        FontWeight(self.font.face_weight_class())
+        FontWeight(self.font().face_weight_class())
     }
 
     /// Returns the width class mapped to a [`FontStretch`].
     pub fn stretch(&self) -> FontStretch {
-        FontStretch(width_class_to_stretch(self.font.face_width_class()))
+        FontStretch(width_class_to_stretch(self.font().face_width_class()))
     }
 
     /// Returns whether the face is italic.
     pub fn is_italic(&self) -> bool {
-        self.font.face_is_italic()
+        self.font().face_is_italic()
     }
 
     /// Returns `true` when this face exposes one or more variable-font axes.
@@ -147,12 +180,12 @@ impl FontFace {
 
     /// Returns the available variable-font axes for this face.
     pub fn variation_axes(&self) -> Vec<FontVariationAxis> {
-        self.font
+        self.font()
             .face_variation_axes()
             .into_iter()
             .map(|axis| FontVariationAxis {
                 tag: String::from_utf8_lossy(&axis.tag.to_be_bytes()).into_owned(),
-                name: self.font.face_name_by_id(axis.name_id),
+                name: self.font().face_name_by_id(axis.name_id),
                 min_value: axis.min_value,
                 default_value: axis.default_value,
                 max_value: axis.max_value,
@@ -171,9 +204,9 @@ impl FontFace {
             self.stretch().0,
             self.is_italic(),
             self.variation_axes().len(),
-            self.font.get_font_number(),
-            self.font.get_font_count(),
-            self.font.font_type
+            self.inner.face_index,
+            self.inner.face_count,
+            self.font().font_type
         )
     }
 
@@ -250,12 +283,16 @@ impl FontFace {
     }
 
     pub(crate) fn font(&self) -> &fontreader::Font {
-        &self.font
+        &self.inner.font
+    }
+
+    pub(crate) fn cache(&self) -> &FontFaceCache {
+        &self.inner.cache
     }
 
     #[cfg(feature = "raw")]
     pub fn raw_font(&self) -> &crate::fontreader::Font {
-        &self.font
+        &self.inner.font
     }
 }
 
@@ -331,10 +368,10 @@ impl FontFamily {
 
         let mut selected_index = None;
         for face_index in 0..face_count {
-            let mut face_font = font.clone();
-            if face_font.font.set_font(face_index).is_err() {
+            let Ok(face_reader) = font.font().clone_single_face(face_index) else {
                 continue;
-            }
+            };
+            let face_font = FontFace::from_font_with_meta(face_reader, face_index, face_count);
             let descriptor = FontFaceDescriptor::from_face(&face_font);
             self.faces.push(CachedFontFace {
                 descriptor,

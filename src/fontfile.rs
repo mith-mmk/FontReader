@@ -10,6 +10,7 @@ use std::io::{Error, Read, Write};
 #[cfg(not(target_arch = "wasm32"))]
 use std::net::TcpStream;
 use std::path::Path;
+use std::sync::{Arc, OnceLock};
 
 /// Source used by [`open_font`] and [`load_font`].
 #[non_exhaustive]
@@ -21,12 +22,25 @@ pub enum FontSource<'a> {
 }
 
 /// Owns a font file or collection and lets callers choose faces from it.
+///
+/// Cloning a `FontFile` or selecting a face via [`FontFile::face`] shares parsed
+/// tables and per-face caches via [`Arc`].
 #[derive(Debug, Clone)]
 pub struct FontFile {
-    font: fontreader::Font,
+    font: Arc<fontreader::Font>,
+    faces: Arc<Vec<OnceLock<FontFace>>>,
 }
 
 impl FontFile {
+    fn from_loaded_font(font: fontreader::Font) -> Self {
+        let count = font.get_font_count().max(1);
+        let faces = (0..count).map(|_| OnceLock::new()).collect();
+        Self {
+            font: Arc::new(font),
+            faces: Arc::new(faces),
+        }
+    }
+
     /// Opens a font file from disk.
     pub fn from_file(path: impl AsRef<Path>) -> Result<Self, FontError> {
         Self::from_file_with_limits(path, DecodeLimits::default())
@@ -41,7 +55,7 @@ impl FontFile {
             &path.as_ref().to_path_buf(),
             &limits,
         )?;
-        Ok(Self { font })
+        Ok(Self::from_loaded_font(font))
     }
 
     /// Opens a font from bytes already loaded in memory.
@@ -52,7 +66,7 @@ impl FontFile {
     /// Opens a font from bytes with explicit resource limits.
     pub fn from_buffer_with_limits(buffer: &[u8], limits: DecodeLimits) -> Result<Self, FontError> {
         let font = fontreader::Font::get_font_from_buffer_with_limits(buffer, &limits)?;
-        Ok(Self { font })
+        Ok(Self::from_loaded_font(font))
     }
 
     /// Opens a font from a generic [`FontSource`].
@@ -113,9 +127,19 @@ impl FontFile {
 
     /// Returns one face by index.
     pub fn face(&self, index: usize) -> Result<FontFace, FontError> {
-        let mut font = self.font.clone();
-        font.set_font(index).map_err(FontError::invalid_input)?;
-        Ok(FontFace::from_font(font))
+        let slot = self
+            .faces
+            .get(index)
+            .ok_or_else(|| FontError::invalid_input("font number is out of range"))?;
+        Ok(slot
+            .get_or_init(|| {
+                let single = self
+                    .font
+                    .clone_single_face(index)
+                    .expect("face index already bounds-checked");
+                FontFace::from_font_with_meta(single, index, self.faces.len())
+            })
+            .clone())
     }
 
     /// Returns the currently selected face.
@@ -439,4 +463,32 @@ fn fetch_http_font(url: &str) -> Result<Vec<u8>, Error> {
     }
 
     Ok(response[header_end..].to_vec())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::sync::Arc;
+
+    #[test]
+    fn fontfile_face_and_clone_share_arc_tables_and_inner() {
+        let bytes = include_bytes!("../tests/fixtures/horizontal-variations.ttc");
+        let file = FontFile::from_buffer(bytes).expect("load fixture ttc");
+        let face0 = file.face(0).expect("face 0");
+        let face0_again = file.face(0).expect("face 0 cached");
+        let file_clone = file.clone();
+        let face0_from_clone = file_clone.face(0).expect("face 0 from cloned file");
+        let face0_cloned = face0.clone();
+
+        assert!(Arc::ptr_eq(&file.font, &file_clone.font));
+        assert!(Arc::ptr_eq(&file.faces, &file_clone.faces));
+        assert!(Arc::ptr_eq(&face0.inner, &face0_again.inner));
+        assert!(Arc::ptr_eq(&face0.inner, &face0_from_clone.inner));
+        assert!(Arc::ptr_eq(&face0.inner, &face0_cloned.inner));
+
+        if file.face_count() > 1 {
+            let face1 = file.face(1).expect("face 1");
+            assert!(!Arc::ptr_eq(&face0.inner, &face1.inner));
+        }
+    }
 }

@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+### Performance & Caching (0.1.0-M2)
+
+- **O(1) `FontFile` / `FontFace` sharing**: `FontFile` now holds `Arc<fontreader::Font>` and `OnceLock`-backed face slots, and `FontFace` wraps an `Arc<FontFaceInner>` so `FontFile::face(index)` and `FontFace::clone()` are O(1) without deep-copying parsed font tables. `Font::clone_single_face` shares table data when selecting individual TTC faces.
+- **Bounded per-face caches (`FontFaceCache`)**: Added thread-safe, capacity-bounded caches (`CmapCache` 8,192 entries, `GlyphCache` 4,096 entries, `ShapeCache` 2,048 entries) keyed by font size, stretch/scale, direction, feature settings, and normalized variation coordinates.
+- **Long-text regression coverage**: Added `tests/cache_and_performance.rs` verifying cache parity against uncached `FontRef::Parsed` output, variation-coordinate cache isolation, and 50,000-character Japanese paragraph layout (kinsoku wrapping, vertical layout, ruby, and emphasis marks).
+
 ### Breaking Changes (0.1.0-M1)
 
 - **Structured error type `FontError`**: Public loading, shaping, measurement, and layout APIs now return `Result<T, FontError>` instead of `Result<T, std::io::Error>`. `FontError` implements `Display`, `std::error::Error`, `From<std::io::Error>`, `From<FontError> for std::io::Error`, and `FontError::kind(&self) -> std::io::ErrorKind`, and exposes structured variants including `FontError::ResourceLimit { resource, actual, limit }`, `InvalidFont`, `InvalidInput`, `Unsupported`, `NotFound`, `UnexpectedEof`, and `Io`.
