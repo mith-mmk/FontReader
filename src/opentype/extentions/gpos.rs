@@ -1989,8 +1989,8 @@ mod tests {
         ))
         .unwrap();
         let font = file.face(3).unwrap(); // first uncovered target, then later lookup
-        let mut gpos = font.font().more_fonts[2].gpos.clone().unwrap();
-        let gdef = font.font().more_fonts[2].gdef.as_ref().unwrap();
+        let mut gpos = font.font().gpos.clone().unwrap();
+        let gdef = font.font().gdef.as_ref().unwrap();
         // Both lookups now exclude comma; first lacks acute Mark2 coverage.
         let properties = gpos
             .lookups
@@ -2030,7 +2030,8 @@ mod tests {
         // A denied ownership proof preserves a covered immediate target even
         // when that target is excluded by the lookup's set. Unknown ownership
         // is compatibility behavior, not partial target filtering.
-        let mut covered = font.font().more_fonts[9].gpos.clone().unwrap();
+        let face10 = file.face(10).unwrap();
+        let mut covered = face10.font().gpos.clone().unwrap();
         for lookup in covered.lookups.iter_mut().filter(|l| l.lookup_type == 6) {
             lookup.lookup_flag = properties.0;
             lookup.mark_filtering_set = properties.1;

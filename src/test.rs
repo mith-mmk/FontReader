@@ -1481,9 +1481,12 @@ mod tests {
                 .iter()
                 .flat_map(|word| word.to_be_bytes())
                 .collect();
-            font.font.gpos = Some(parse_gpos(build_gpos_table(*b"kern", 1, single)));
-            let raw = font
+            std::sync::Arc::get_mut(&mut font.inner)
+                .expect("unique FontFace")
                 .font
+                .gpos = Some(parse_gpos(build_gpos_table(*b"kern", 1, single)));
+            let raw = font
+                .font()
                 .gpos
                 .as_ref()
                 .unwrap()

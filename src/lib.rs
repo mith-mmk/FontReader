@@ -39,6 +39,7 @@ pub mod bidi_layout;
 pub use bidi_layout::{
     BidiBaseDirection, BidiCaretPosition, BidiLine, BidiParagraphLayout, BidiVisualRun,
 };
+mod cache;
 pub mod caret;
 pub mod commands;
 pub use caret::{

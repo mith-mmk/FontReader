@@ -237,7 +237,7 @@ pub(crate) enum ParsedTextUnit {
 
 /// Internal mapped result; caret distances are measured positively from each
 /// glyph's logical pen, before whole-run rotation/translation.
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 pub(crate) struct MappedGlyphOutput {
     pub(crate) run: GlyphRun,
     pub(crate) ranges: Vec<std::ops::Range<usize>>,
@@ -1453,6 +1453,25 @@ impl Font {
         Ok(glyph_id)
     }
 
+    fn resolve_glyph_id_with_uvs_cached(
+        &self,
+        ch: char,
+        vs: char,
+        is_vert: bool,
+        cache: Option<&crate::cache::FontFaceCache>,
+    ) -> Result<usize, Error> {
+        if let Some(cache) = cache {
+            let key = crate::cache::CmapCacheKey { ch, vs, is_vert };
+            if let Some(glyph_id) = cache.get_cmap(key) {
+                return Ok(glyph_id);
+            }
+            let glyph_id = self.resolve_glyph_id_with_uvs(ch, vs, is_vert)?;
+            cache.insert_cmap(key, glyph_id);
+            return Ok(glyph_id);
+        }
+        self.resolve_glyph_id_with_uvs(ch, vs, is_vert)
+    }
+
     pub(crate) fn is_bidi_format_control(ch: char) -> bool {
         matches!(ch, '\u{061c}' | '\u{200e}' | '\u{200f}' |
             '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}')
@@ -1909,6 +1928,36 @@ impl Font {
         custom_features: &[crate::commands::FontFeatureSetting],
         variation_coords: &[f32],
     ) -> Result<Vec<ResolvedTextUnit>, Error> {
+        self.shape_text_units_with_options_cached(
+            text,
+            is_vert,
+            is_right_to_left,
+            locale,
+            font_variant,
+            mode,
+            _allow_bounded_script_shaping,
+            bidi_run,
+            custom_features,
+            variation_coords,
+            None,
+        )
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn shape_text_units_with_options_cached(
+        &self,
+        text: &str,
+        is_vert: bool,
+        is_right_to_left: bool,
+        locale: Option<&str>,
+        font_variant: crate::commands::FontVariant,
+        mode: TextRunMode,
+        _allow_bounded_script_shaping: bool,
+        bidi_run: bool,
+        custom_features: &[crate::commands::FontFeatureSetting],
+        variation_coords: &[f32],
+        cache: Option<&crate::cache::FontFaceCache>,
+    ) -> Result<Vec<ResolvedTextUnit>, Error> {
         #[cfg(not(feature = "layout"))]
         let _ = (
             is_vert,
@@ -2047,8 +2096,12 @@ impl Font {
                         };
                         // Text shaping selects orientation features in the sequence pass.
                         // Raw glyph APIs retain the direct single-glyph alternate path.
-                        let glyph_id =
-                            self.resolve_glyph_id_with_uvs(shaping_ch, variation_selector, false)?;
+                        let glyph_id = self.resolve_glyph_id_with_uvs_cached(
+                            shaping_ch,
+                            variation_selector,
+                            false,
+                            cache,
+                        )?;
                         #[cfg(feature = "layout")]
                         let source_start = pending_glyphs.last().map_or(0, |g| g.source_end);
                         pending_glyphs.push(ResolvedGlyph {
@@ -2967,8 +3020,51 @@ impl Font {
         let mut cursor_y = 0.0f32;
         let tab_advance = line_height;
         let variation_coords = self.normalized_variation_coords(options);
+        let cache = match options.font {
+            Some(crate::commands::FontRef::Loaded(face)) => Some(face.cache()),
+            _ => None,
+        };
+        let variation_coords_bits: Vec<u32> =
+            variation_coords.iter().copied().map(f32::to_bits).collect();
+        let shape_key = if cache.is_some() && !text.is_empty() && text.len() <= 256 {
+            Some(crate::cache::ShapeCacheKey {
+                text: text.to_string(),
+                mode: match mode {
+                    TextRunMode::Standard => 0,
+                    TextRunMode::SidewaysLtr => 1,
+                    TextRunMode::MixedUpright => 2,
+                },
+                bidi_run,
+                text_direction: match options.text_direction {
+                    crate::TextDirection::LeftToRight => 0,
+                    crate::TextDirection::RightToLeft => 1,
+                    crate::TextDirection::TopToBottom => 2,
+                },
+                locale: options.locale.map(str::to_string),
+                font_variant: match options.font_variant {
+                    crate::FontVariant::Normal => 0,
+                    crate::FontVariant::SmallCaps => 1,
+                    crate::FontVariant::Jis78 => 2,
+                    crate::FontVariant::Jis90 => 3,
+                    crate::FontVariant::TraditionalForms => 4,
+                    crate::FontVariant::NlcKanjiForms => 5,
+                },
+                font_size_bits: options.font_size.to_bits(),
+                line_height_bits: options.line_height.map(f32::to_bits),
+                stretch_bits: options.font_stretch.0.to_bits(),
+                features: options.features.iter().map(|f| (f.tag, f.value)).collect(),
+                variation_coords: variation_coords_bits.clone(),
+            })
+        } else {
+            None
+        };
+        if let (Some(cache), Some(ref key)) = (cache, &shape_key) {
+            if let Some(cached) = cache.get_shape(key) {
+                return Ok(cached);
+            }
+        }
         #[allow(unused_mut)]
-        let shaped_units = self.shape_text_units_with_options(
+        let shaped_units = self.shape_text_units_with_options_cached(
             text,
             is_vertical && mode == TextRunMode::Standard,
             is_right_to_left,
@@ -2979,6 +3075,7 @@ impl Font {
             bidi_run,
             &options.features,
             &variation_coords,
+            cache,
         )?;
         let adjustments = self.position_adjustments_with_options(
             &shaped_units,
@@ -3013,44 +3110,107 @@ impl Font {
                     }
                 }
                 ResolvedTextUnit::Glyph(resolved) => {
-                    let glyph_data = self.get_glyph_from_id_with_options(
-                        resolved.glyph_id,
+                    let glyph_cache_key = crate::cache::GlyphCacheKey {
+                        glyph_id: resolved.glyph_id,
                         is_vertical,
-                        options,
-                    );
-                    let open_type_glyph = glyph_data
-                        .open_type_glyf
-                        .as_ref()
-                        .ok_or_else(|| Error::other("glyph is none"))?;
-                    let glyph_id = glyph_data.glyph_id;
-                    let can_use_outline =
-                        self.resolved_glyph_can_use_outline(open_type_glyph, glyph_id);
-                    #[cfg(feature = "svg-fonts")]
-                    let can_use_svg = self
-                        .current_svg_table()
-                        .map(|svg| svg.has_glyph(glyph_id as u32))
-                        .unwrap_or(false);
+                        prefer_color: resolved.prefer_color,
+                        font_size_bits: options.font_size.to_bits(),
+                        stretch_bits: options.font_stretch.0.to_bits(),
+                        scale_x_bits: scale_x.to_bits(),
+                        scale_y_bits: scale_y.to_bits(),
+                        variation_coords: variation_coords_bits.clone(),
+                    };
+                    #[cfg(feature = "layout")]
+                    let mut cached_glyph_data = None;
+                    let cached_build = if let Some(cached) =
+                        cache.and_then(|c| c.get_glyph(&glyph_cache_key))
+                    {
+                        cached
+                    } else {
+                        let glyph_data = self.get_glyph_from_id_with_options(
+                            resolved.glyph_id,
+                            is_vertical,
+                            options,
+                        );
+                        let open_type_glyph = glyph_data
+                            .open_type_glyf
+                            .as_ref()
+                            .ok_or_else(|| Error::other("glyph is none"))?;
+                        let glyph_id = glyph_data.glyph_id;
+                        let can_use_outline =
+                            self.resolved_glyph_can_use_outline(open_type_glyph, glyph_id);
+                        #[cfg(feature = "svg-fonts")]
+                        let can_use_svg = self
+                            .current_svg_table()
+                            .map(|svg| svg.has_glyph(glyph_id as u32))
+                            .unwrap_or(false);
+                        #[cfg(not(feature = "svg-fonts"))]
+                        let can_use_svg = false;
 
-                    let mut rendered_colr = false;
-                    let mut layers = if let Some(sbix) = self.current_sbix() {
-                        if let Some(bitmap) =
-                            sbix.get_raster_glyph(glyph_id as u32, options.font_size, "px")
-                        {
-                            if resolved.prefer_color || !can_use_outline {
-                                let mut raster = RasterGlyphLayer::from_encoded(bitmap.glyph_data);
-                                raster.offset_x = bitmap.offset_x * options.font_stretch.0.max(0.0);
-                                raster.offset_y = bitmap.offset_y;
-                                raster.width = bitmap.width;
-                                raster.height = bitmap.height;
-                                vec![GlyphLayer::Raster(raster)]
+                        let mut rendered_colr = false;
+                        let layers = if let Some(sbix) = self.current_sbix() {
+                            if let Some(bitmap) =
+                                sbix.get_raster_glyph(glyph_id as u32, options.font_size, "px")
+                            {
+                                if resolved.prefer_color || !can_use_outline {
+                                    let mut raster =
+                                        RasterGlyphLayer::from_encoded(bitmap.glyph_data);
+                                    raster.offset_x =
+                                        bitmap.offset_x * options.font_stretch.0.max(0.0);
+                                    raster.offset_y = bitmap.offset_y;
+                                    raster.width = bitmap.width;
+                                    raster.height = bitmap.height;
+                                    vec![GlyphLayer::Raster(raster)]
+                                } else {
+                                    self.build_outline_layers(
+                                        glyph_id,
+                                        open_type_glyph,
+                                        scale_x,
+                                        scale_y,
+                                        &mut rendered_colr,
+                                    )?
+                                }
                             } else {
-                                self.build_outline_layers(
-                                    glyph_id,
-                                    open_type_glyph,
-                                    scale_x,
-                                    scale_y,
-                                    &mut rendered_colr,
-                                )?
+                                #[cfg(feature = "svg-fonts")]
+                                {
+                                    if can_use_svg && (resolved.prefer_color || !can_use_outline) {
+                                        self.build_svg_layers(
+                                            glyph_id,
+                                            &open_type_glyph.layout,
+                                            scale_x,
+                                            scale_y,
+                                        )
+                                        .ok_or_else(
+                                            || {
+                                                Error::new(
+                                                    ErrorKind::Unsupported,
+                                                    format!(
+                                                    "failed to extract SVG glyph layer for {:?}",
+                                                    resolved.ch
+                                                ),
+                                                )
+                                            },
+                                        )?
+                                    } else {
+                                        self.build_outline_layers(
+                                            glyph_id,
+                                            open_type_glyph,
+                                            scale_x,
+                                            scale_y,
+                                            &mut rendered_colr,
+                                        )?
+                                    }
+                                }
+                                #[cfg(not(feature = "svg-fonts"))]
+                                {
+                                    self.build_outline_layers(
+                                        glyph_id,
+                                        open_type_glyph,
+                                        scale_x,
+                                        scale_y,
+                                        &mut rendered_colr,
+                                    )?
+                                }
                             }
                         } else {
                             #[cfg(feature = "svg-fonts")]
@@ -3091,71 +3251,92 @@ impl Font {
                                     &mut rendered_colr,
                                 )?
                             }
-                        }
-                    } else {
-                        #[cfg(feature = "svg-fonts")]
-                        {
-                            if can_use_svg && (resolved.prefer_color || !can_use_outline) {
-                                self.build_svg_layers(
-                                    glyph_id,
-                                    &open_type_glyph.layout,
-                                    scale_x,
-                                    scale_y,
-                                )
-                                .ok_or_else(|| {
-                                    Error::new(
-                                        ErrorKind::Unsupported,
-                                        format!(
-                                            "failed to extract SVG glyph layer for {:?}",
-                                            resolved.ch
-                                        ),
-                                    )
-                                })?
-                            } else {
-                                self.build_outline_layers(
-                                    glyph_id,
-                                    open_type_glyph,
-                                    scale_x,
-                                    scale_y,
-                                    &mut rendered_colr,
-                                )?
+                        };
+
+                        let mut metrics =
+                            glyph_metrics_from_layout(&open_type_glyph.layout, scale_x, scale_y);
+                        let mut font_metrics =
+                            font_metrics_from_layout(&open_type_glyph.layout, scale_y);
+                        if is_vertical {
+                            font_metrics.flow = GlyphFlow::Vertical;
+                            if let FontLayout::Horizontal(layout) = &open_type_glyph.layout {
+                                let height = layout.accender - layout.descender;
+                                let height = if height > 0 {
+                                    height as f32
+                                } else {
+                                    self.current_head()?.units_per_em.max(1) as f32
+                                };
+                                metrics.advance_x = 0.0;
+                                metrics.advance_y = if layout.advance_width == 0 {
+                                    0.0
+                                } else {
+                                    height * scale_y
+                                };
                             }
                         }
-                        #[cfg(not(feature = "svg-fonts"))]
-                        {
-                            self.build_outline_layers(
+                        let static_colr_outline = rendered_colr
+                            && self.current_outline_format() == GlyphFormat::OpenTypeGlyph
+                            && self.current_fvar().is_none()
+                            && self
+                                .current_colr()
+                                .map(|colr| colr.is_version_zero())
+                                .unwrap_or(false)
+                            && matches!(open_type_glyph.layout, FontLayout::Vertical(_));
+                        let vertical_outline = is_vertical
+                            && layers
+                                .iter()
+                                .all(|layer| matches!(layer, GlyphLayer::Path(_)))
+                            && match self.current_colr() {
+                                Some(colr) => {
+                                    static_colr_outline || !colr.has_glyph(glyph_id as u16)
+                                }
+                                None => true,
+                            };
+                        #[cfg(feature = "svg-fonts")]
+                        let vertical_outline = vertical_outline
+                            && !(can_use_svg && (resolved.prefer_color || !can_use_outline));
+                        let vertical_origin_offset = if vertical_outline {
+                            self.monochrome_vertical_origin_offset(
                                 glyph_id,
                                 open_type_glyph,
                                 scale_x,
                                 scale_y,
-                                &mut rendered_colr,
-                            )?
+                            )
+                        } else {
+                            None
+                        };
+                        let build = crate::cache::CachedGlyphBuild {
+                            layers,
+                            metrics,
+                            font_metrics,
+                            rendered_colr,
+                            can_use_outline,
+                            can_use_svg,
+                            static_colr_outline,
+                            vertical_origin_offset,
+                        };
+                        if let Some(cache) = cache {
+                            cache.insert_glyph(glyph_cache_key, build.clone());
                         }
+                        #[cfg(feature = "layout")]
+                        {
+                            cached_glyph_data = Some(glyph_data);
+                        }
+                        build
                     };
 
-                    let mut metrics =
-                        glyph_metrics_from_layout(&open_type_glyph.layout, scale_x, scale_y);
-                    let mut font_metrics =
-                        font_metrics_from_layout(&open_type_glyph.layout, scale_y);
-                    if is_vertical {
-                        font_metrics.flow = GlyphFlow::Vertical;
-                        if let FontLayout::Horizontal(layout) = &open_type_glyph.layout {
-                            // Without vhea/vmtx, synthesize a vertical cell from the
-                            // horizontal ascender/descender, never the glyph width.
-                            let height = layout.accender - layout.descender;
-                            let height = if height > 0 {
-                                height as f32
-                            } else {
-                                self.current_head()?.units_per_em.max(1) as f32
-                            };
-                            metrics.advance_x = 0.0;
-                            metrics.advance_y = if layout.advance_width == 0 {
-                                0.0
-                            } else {
-                                height * scale_y
-                            };
-                        }
-                    }
+                    let glyph_id = resolved.glyph_id;
+                    let mut layers = cached_build.layers;
+                    let mut metrics = cached_build.metrics;
+                    let font_metrics = cached_build.font_metrics;
+                    let _rendered_colr = cached_build.rendered_colr;
+                    #[cfg_attr(not(feature = "layout"), allow(unused_variables))]
+                    let can_use_outline = cached_build.can_use_outline;
+                    #[cfg(feature = "svg-fonts")]
+                    let can_use_svg = cached_build.can_use_svg;
+                    #[cfg(not(feature = "svg-fonts"))]
+                    let _ = cached_build.can_use_svg;
+                    let static_colr_outline = cached_build.static_colr_outline;
                     let mut adjustment = adjustments[index];
                     // GPOS placement is Cartesian (Y-up); this run is Y-down.
                     // Advances are directional: positive YAdvance increases the
@@ -3231,17 +3412,6 @@ impl Font {
                     } else {
                         cursor_y + adjustment.placement_y
                     };
-                    // Only rendered static TrueType COLR v0 layers with vertical
-                    // metrics join the monochrome correction. Their origin is the
-                    // base glyph's yMax + TSB, never the layer union's yMax.
-                    let static_colr_outline = rendered_colr
-                        && self.current_outline_format() == GlyphFormat::OpenTypeGlyph
-                        && self.current_fvar().is_none()
-                        && self
-                            .current_colr()
-                            .map(|colr| colr.is_version_zero())
-                            .unwrap_or(false)
-                        && matches!(open_type_glyph.layout, FontLayout::Vertical(_));
                     let vertical_outline = is_vertical
                         && layers
                             .iter()
@@ -3258,14 +3428,7 @@ impl Font {
                         // marks must share the base's vertical-origin translation.
                         attach_glyph_index
                             .and_then(|index| layer_origins.get(index).copied())
-                            .or_else(|| {
-                                self.monochrome_vertical_origin_offset(
-                                    glyph_id,
-                                    open_type_glyph,
-                                    scale_x,
-                                    scale_y,
-                                )
-                            })
+                            .or(cached_build.vertical_origin_offset)
                     } else {
                         None
                     };
@@ -3294,68 +3457,65 @@ impl Font {
                         layers,
                     };
                     #[cfg(feature = "layout")]
-                    let authored_carets = if let Some(variation_coords) =
-                        self.validated_caret_variation_coords(options, open_type_glyph)
+                    let authored_carets = if !uses_mark_attachment
+                        && !zero_nominal_advance
+                        && glyph
+                            .layers
+                            .iter()
+                            .all(|layer| matches!(layer, GlyphLayer::Path(_)))
+                        && (!is_vertical || layer_origin_result.is_some())
                     {
-                        if !uses_mark_attachment
-                            && !zero_nominal_advance
-                            && glyph
-                                .layers
-                                .iter()
-                                .all(|layer| matches!(layer, GlyphLayer::Path(_)))
-                            && (!is_vertical || layer_origin_result.is_some())
-                        {
-                            self.current_gdef().and_then(|gdef| {
-                                let values = gdef.ligature_carets(glyph_id as u16)?;
-                                // Each Format2 lookup validates the entire glyph.
-                                // Bound repeated decoding before resolving any point;
-                                // larger lists fall back as a whole, never partially.
-                                if !Self::caret_point_work_is_bounded(values) {
+                        self.current_gdef().and_then(|gdef| {
+                            let values = gdef.ligature_carets(glyph_id as u16)?;
+                            if !Self::caret_point_work_is_bounded(values) {
+                                return None;
+                            }
+                            let glyph_data = cached_glyph_data.get_or_insert_with(|| {
+                                self.get_glyph_from_id_with_options(
+                                    resolved.glyph_id,
+                                    is_vertical,
+                                    options,
+                                )
+                            });
+                            let open_type_glyph = glyph_data.open_type_glyf.as_ref()?;
+                            let variation_coords =
+                                self.validated_caret_variation_coords(options, open_type_glyph)?;
+                            let mut distances = Vec::with_capacity(values.len());
+                            let mut previous_coordinate = None;
+                            for value in values {
+                                let coordinate = self.authored_caret_design_coordinate(
+                                    gdef,
+                                    value,
+                                    glyph_id,
+                                    open_type_glyph,
+                                    is_vertical,
+                                    variation_coords,
+                                )?;
+                                if previous_coordinate
+                                    .is_some_and(|previous| coordinate <= previous)
+                                {
                                     return None;
                                 }
-                                let mut distances = Vec::with_capacity(values.len());
-                                let mut previous_coordinate = None;
-                                for value in values {
-                                    let coordinate = self.authored_caret_design_coordinate(
-                                        gdef,
-                                        value,
-                                        glyph_id,
-                                        open_type_glyph,
-                                        is_vertical,
-                                        variation_coords,
-                                    )?;
-                                    if previous_coordinate
-                                        .is_some_and(|previous| coordinate <= previous)
-                                    {
-                                        return None;
-                                    }
-                                    previous_coordinate = Some(coordinate);
-                                    let distance = if is_vertical {
-                                        adjustment.placement_y + layer_origin.1
-                                            - coordinate * scale_y
-                                    } else if is_right_to_left {
-                                        metrics.advance_x
-                                            - adjustment.placement_x
-                                            - coordinate * scale_x
-                                    } else {
-                                        adjustment.placement_x + coordinate * scale_x
-                                    };
-                                    if !distance.is_finite() {
-                                        return None;
-                                    }
-                                    distances.push(distance);
+                                previous_coordinate = Some(coordinate);
+                                let distance = if is_vertical {
+                                    adjustment.placement_y + layer_origin.1 - coordinate * scale_y
+                                } else if is_right_to_left {
+                                    metrics.advance_x
+                                        - adjustment.placement_x
+                                        - coordinate * scale_x
+                                } else {
+                                    adjustment.placement_x + coordinate * scale_x
+                                };
+                                if !distance.is_finite() {
+                                    return None;
                                 }
-                                // GDEF coordinates must already be strictly ordered.
-                                // Only direction conversion reverses their logical order;
-                                // never repair malformed font data by sorting it.
-                                if is_vertical || is_right_to_left {
-                                    distances.reverse();
-                                }
-                                Some(distances)
-                            })
-                        } else {
-                            None
-                        }
+                                distances.push(distance);
+                            }
+                            if is_vertical || is_right_to_left {
+                                distances.reverse();
+                            }
+                            Some(distances)
+                        })
                     } else {
                         None
                     };
@@ -3375,11 +3535,15 @@ impl Font {
             }
         }
 
-        Ok(MappedGlyphOutput {
+        let output = MappedGlyphOutput {
             run: GlyphRun::new(glyphs),
             ranges: source_ranges,
             ligature_carets,
-        })
+        };
+        if let (Some(cache), Some(key)) = (cache, shape_key) {
+            cache.insert_shape(key, output.clone());
+        }
+        Ok(output)
     }
 
     fn monochrome_vertical_origin_offset(
@@ -4464,6 +4628,20 @@ impl Font {
         } else {
             Err("font number is out of range".to_owned())
         }
+    }
+
+    pub(crate) fn clone_single_face(&self, number: usize) -> Result<Self, String> {
+        let selected = if number == 0 {
+            self
+        } else {
+            self.more_fonts
+                .get(number - 1)
+                .ok_or_else(|| "font number is out of range".to_owned())?
+        };
+        let mut cloned = selected.clone();
+        cloned.more_fonts.clear();
+        cloned.current_font = 0;
+        Ok(cloned)
     }
 }
 

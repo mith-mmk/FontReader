@@ -123,3 +123,9 @@ required-features = ["raw"]
 name = "tategaki"
 path = "examples/tategaki.rs"
 required-features = ["raw"]
+
+[[bench]]
+name = "cache_and_layout"
+path = "benches/cache_and_layout.rs"
+harness = false
+required-features = ["layout", "raw"]
