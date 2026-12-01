@@ -7,12 +7,13 @@
 //! Composite baseline shifts are deliberately ignored: returned points remain
 //! on the common initial pen baseline, not the shifted glyph baseline. No caret
 //! height, line box or selection rectangle is implied by these points.
+use crate::error::FontError;
 use crate::{ShapedText, TextDirection};
-use std::io::{Error, ErrorKind};
 
 /// Which logical side of a boundary is intended. In this single-line model
 /// both affinities have the same geometry; paragraph layout may distinguish them.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum CaretAffinity {
     Upstream,
     Downstream,
@@ -44,6 +45,7 @@ impl TextPosition {
 /// their position. Use [`CaretPosition::source`] to distinguish authored carets
 /// from interpolation; this enum intentionally gains no new variants.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum CaretQuality {
     AdvanceBoundary,
     Approximate,
@@ -51,6 +53,7 @@ pub enum CaretQuality {
 
 /// Provenance of a caret coordinate, independent of the legacy quality flag.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum CaretSource {
     /// A shaped group/advance boundary.
     Advance,
@@ -132,8 +135,8 @@ impl CaretLayout {
         &mut self.stops
     }
 
-    pub fn new(shaped: &ShapedText) -> Result<Self, Error> {
-        let unsupported = |message| Error::new(ErrorKind::Unsupported, message);
+    pub fn new(shaped: &ShapedText) -> Result<Self, FontError> {
+        let unsupported = |message| FontError::unsupported(message);
         if shaped.text().chars().any(|c| {
             c.is_control()
                 || matches!(c,
@@ -256,17 +259,12 @@ impl CaretLayout {
 
     /// Returns the one position for a valid EGC boundary. Other byte offsets,
     /// including scalar boundaries inside combining clusters, are invalid.
-    pub fn caret_positions(&self, position: TextPosition) -> Result<Vec<CaretPosition>, Error> {
+    pub fn caret_positions(&self, position: TextPosition) -> Result<Vec<CaretPosition>, FontError> {
         let mut caret = *self
             .stops
             .iter()
             .find(|s| s.position.byte_offset == position.byte_offset)
-            .ok_or_else(|| {
-                Error::new(
-                    ErrorKind::InvalidInput,
-                    "not an available grapheme boundary",
-                )
-            })?;
+            .ok_or_else(|| FontError::invalid_input("not an available grapheme boundary"))?;
         caret.position = position;
         Ok(vec![caret])
     }
@@ -275,10 +273,9 @@ impl CaretLayout {
     /// Outside points clamp to endpoints. Exact ties (including zero advances)
     /// choose the lower logical byte offset. Both coordinates must be finite.
     /// The returned affinity is Downstream; there is no paragraph-side inference.
-    pub fn hit_test(&self, x: f32, y: f32) -> Result<CaretPosition, Error> {
+    pub fn hit_test(&self, x: f32, y: f32) -> Result<CaretPosition, FontError> {
         if !x.is_finite() || !y.is_finite() {
-            return Err(Error::new(
-                ErrorKind::InvalidInput,
+            return Err(FontError::invalid_input(
                 "hit-test coordinates must be finite",
             ));
         }
@@ -420,7 +417,7 @@ mod tests {
                 CaretLayout::new(&engine.shape_mapped(text).unwrap())
                     .unwrap_err()
                     .kind(),
-                ErrorKind::Unsupported
+                std::io::ErrorKind::Unsupported
             );
         }
     }
@@ -603,7 +600,7 @@ mod tests {
         );
         assert_eq!(
             CaretLayout::new(&reordered).unwrap_err().kind(),
-            ErrorKind::Unsupported
+            std::io::ErrorKind::Unsupported
         );
         // Overlap reaching back before the group start is not silently sorted.
         let overlap = ShapedText::new(
@@ -626,7 +623,7 @@ mod tests {
             );
             assert_eq!(
                 CaretLayout::new(&shaped).unwrap_err().kind(),
-                ErrorKind::Unsupported
+                std::io::ErrorKind::Unsupported
             );
         }
     }

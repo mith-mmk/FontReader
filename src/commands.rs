@@ -1,4 +1,4 @@
-use std::io::{Error, ErrorKind};
+use crate::error::FontError;
 
 #[derive(Debug, Clone)]
 pub enum Command {
@@ -11,12 +11,14 @@ pub enum Command {
 
 /// Text advance direction resolved by the font parser.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum GlyphFlow {
     Horizontal,
     Vertical,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[non_exhaustive]
 pub enum TextDirection {
     #[default]
     LeftToRight,
@@ -78,6 +80,7 @@ impl Default for GlyphMetrics {
 /// `Solid(u32)` uses packed `0xAARRGGBB`, which matches `paintcore::path::draw_glyphs`.
 /// `CurrentColor` maps to the default color passed into the renderer.
 #[derive(Debug, Clone, PartialEq)]
+#[non_exhaustive]
 pub enum GlyphPaint {
     Solid(u32),
     CurrentColor,
@@ -92,6 +95,7 @@ pub struct GlyphGradientStop {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum GlyphGradientSpread {
     Pad,
     Reflect,
@@ -99,6 +103,7 @@ pub enum GlyphGradientSpread {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum GlyphGradientUnits {
     ObjectBoundingBox,
     UserSpaceOnUse,
@@ -136,6 +141,7 @@ pub enum FillRule {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum PathPaintMode {
     Fill,
     Stroke,
@@ -186,6 +192,7 @@ impl PathGlyphLayer {
 
 /// Raster glyph payload.
 #[derive(Debug, Clone)]
+#[non_exhaustive]
 pub enum RasterGlyphSource {
     Encoded(Vec<u8>),
     Rgba {
@@ -306,7 +313,7 @@ impl SvgPlacements {
         glyphs: &[PositionedGlyph],
         start: usize,
         turned: bool,
-    ) -> Result<(), Error> {
+    ) -> Result<(), FontError> {
         let mut scale = None;
         for (glyph_index, glyph) in glyphs.iter().enumerate() {
             for (layer_index, layer) in glyph.glyph.layers.iter().enumerate() {
@@ -402,6 +409,7 @@ fn svg_context_ignores_payload_metadata_and_legacy_layout_box() {
 
 /// Extensible glyph layer model.
 #[derive(Debug, Clone)]
+#[non_exhaustive]
 pub enum GlyphLayer {
     Path(PathGlyphLayer),
     Raster(RasterGlyphLayer),
@@ -465,6 +473,7 @@ impl Default for FontStretch {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[non_exhaustive]
 pub enum FontStyle {
     #[default]
     Normal,
@@ -474,6 +483,7 @@ pub enum FontStyle {
 
 /// GSUB variant selection exposed through the public API.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[non_exhaustive]
 pub enum FontVariant {
     #[default]
     Normal,
@@ -514,7 +524,7 @@ pub struct FontVariationSetting {
 
 impl FontVariationSetting {
     /// Creates one axis setting from a four-character OpenType tag.
-    pub fn new(tag: &str, value: f32) -> Result<Self, Error> {
+    pub fn new(tag: &str, value: f32) -> Result<Self, FontError> {
         Ok(Self {
             tag: parse_four_cc_tag(tag, "variation tag")?,
             value,
@@ -536,7 +546,7 @@ pub struct FontFeatureSetting {
 
 impl FontFeatureSetting {
     /// Creates one feature setting from a four-character OpenType tag.
-    pub fn new(tag: &str, value: u32) -> Result<Self, Error> {
+    pub fn new(tag: &str, value: u32) -> Result<Self, FontError> {
         Ok(Self {
             tag: parse_four_cc_tag(tag, "feature tag")?,
             value,
@@ -544,12 +554,12 @@ impl FontFeatureSetting {
     }
 
     /// Enables a feature (`value = 1`).
-    pub fn enabled(tag: &str) -> Result<Self, Error> {
+    pub fn enabled(tag: &str) -> Result<Self, FontError> {
         Self::new(tag, 1)
     }
 
     /// Disables a feature (`value = 0`).
-    pub fn disabled(tag: &str) -> Result<Self, Error> {
+    pub fn disabled(tag: &str) -> Result<Self, FontError> {
         Self::new(tag, 0)
     }
 
@@ -581,6 +591,7 @@ impl Default for FontWeight {
 }
 
 #[derive(Clone)]
+#[non_exhaustive]
 pub enum FontRef<'a> {
     Loaded(&'a crate::FontFace),
     #[cfg(feature = "raw")]
@@ -792,7 +803,7 @@ impl<'a> FontOptions<'a> {
         self.with_text_direction(TextDirection::RightToLeft)
     }
 
-    pub fn resolve_font(&self) -> Result<&'a crate::fontreader::Font, Error> {
+    pub fn resolve_font(&self) -> Result<&'a crate::fontreader::Font, FontError> {
         if let Some(font) = &self.font {
             return match font {
                 FontRef::Loaded(font) => Ok(font.font()),
@@ -803,34 +814,31 @@ impl<'a> FontOptions<'a> {
         }
 
         if self.font_name.is_some() || self.font_family.is_some() {
-            return Err(Error::new(
-                ErrorKind::Unsupported,
+            return Err(FontError::unsupported(
                 "font lookup by name or family is not implemented yet; pass a loaded font in FontOptions::font",
             ));
         }
 
-        Err(Error::new(
-            ErrorKind::InvalidInput,
+        Err(FontError::invalid_input(
             "FontOptions requires a loaded font",
         ))
     }
 }
 
-pub fn text2commands(text: &str, options: FontOptions<'_>) -> Result<GlyphRun, Error> {
+pub fn text2commands(text: &str, options: FontOptions<'_>) -> Result<GlyphRun, FontError> {
     if let Some(FontRef::Family(font_family)) = options.font {
         return font_family.text2glyph_run(text, options);
     }
     let font = options.resolve_font()?;
-    font.text2glyph_run(text, &options)
+    Ok(font.text2glyph_run(text, &options)?)
 }
 
-pub(crate) fn parse_four_cc_tag(tag: &str, label: &str) -> Result<[u8; 4], Error> {
+pub(crate) fn parse_four_cc_tag(tag: &str, label: &str) -> Result<[u8; 4], FontError> {
     let bytes = tag.as_bytes();
     if bytes.len() != 4 {
-        return Err(Error::new(
-            ErrorKind::InvalidInput,
-            format!("{label} must be 4 ASCII bytes, got {tag:?}"),
-        ));
+        return Err(FontError::invalid_input(format!(
+            "{label} must be 4 ASCII bytes, got {tag:?}"
+        )));
     }
     let mut result = [0u8; 4];
     result.copy_from_slice(bytes);

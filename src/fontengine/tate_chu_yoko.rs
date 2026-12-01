@@ -6,7 +6,7 @@ use crate::commands::{
     Command, FontMetrics, Glyph, GlyphBounds, GlyphFlow, GlyphLayer, GlyphMetrics, GlyphRun,
     PositionedGlyph,
 };
-use std::io::{Error, ErrorKind};
+use crate::error::FontError;
 
 impl FontEngine<'_> {
     /// Composes one explicitly selected LTR string into a tate-chu-yoko cell.
@@ -34,7 +34,7 @@ impl FontEngine<'_> {
     /// non-finite geometry are errors. Direction is overridden for this call
     /// only. This does not add automatic digit selection, width-feature
     /// substitution, BiDi, fallback, wrapping, or CSS text-combine conformance.
-    pub fn shape_tate_chu_yoko_ltr(&self, text: &str) -> Result<GlyphRun, Error> {
+    pub fn shape_tate_chu_yoko_ltr(&self, text: &str) -> Result<GlyphRun, FontError> {
         validate_single_line(text, "tate-chu-yoko LTR")?;
         let run = self.clone().with_left_to_right().shape(text)?;
         if run.glyphs.is_empty() {
@@ -44,7 +44,7 @@ impl FontEngine<'_> {
     }
 
     /// Returns one scaled-em advance, or zero for an empty shaped input.
-    pub fn measure_tate_chu_yoko_ltr(&self, text: &str) -> Result<f64, Error> {
+    pub fn measure_tate_chu_yoko_ltr(&self, text: &str) -> Result<f64, FontError> {
         Ok(self.measure_layout_tate_chu_yoko_ltr(text)?.inline_advance)
     }
 
@@ -53,7 +53,7 @@ impl FontEngine<'_> {
     /// Logical bounds are the square `[-size/2, 0, size/2, size]`, independent
     /// of ink overhangs, kerning, line height and horizontal compression.
     /// Empty shaped input has no bounds and zero extents.
-    pub fn measure_layout_tate_chu_yoko_ltr(&self, text: &str) -> Result<LayoutMetrics, Error> {
+    pub fn measure_layout_tate_chu_yoko_ltr(&self, text: &str) -> Result<LayoutMetrics, FontError> {
         let run = self.shape_tate_chu_yoko_ltr(text)?;
         let cell = run.glyphs.first();
         let size = cell.map(|g| g.glyph.metrics.advance_y).unwrap_or(0.0);
@@ -72,24 +72,23 @@ impl FontEngine<'_> {
 
     /// Exports the final composite with normal SVG ink padding and SVG units.
     /// Ink-free input exports a zero-sized SVG even when it occupies a cell.
-    pub fn render_svg_tate_chu_yoko_ltr(&self, text: &str) -> Result<String, Error> {
+    pub fn render_svg_tate_chu_yoko_ltr(&self, text: &str) -> Result<String, FontError> {
         glyph_run_to_svg(&self.shape_tate_chu_yoko_ltr(text)?, &self.svg_unit)
     }
 }
 
-fn finite(value: f64) -> Result<f32, Error> {
+fn finite(value: f64) -> Result<f32, FontError> {
     let value = value as f32;
     if value.is_finite() {
         Ok(value)
     } else {
-        Err(Error::new(
-            ErrorKind::InvalidInput,
+        Err(FontError::invalid_input(
             "tate-chu-yoko requires finite geometry",
         ))
     }
 }
 
-fn compose(run: GlyphRun, size: f32) -> Result<GlyphRun, Error> {
+fn compose(run: GlyphRun, size: f32) -> Result<GlyphRun, FontError> {
     validate_outline_run(&run, "tate-chu-yoko LTR")?;
     let Some(first) = run.glyphs.first() else {
         return Ok(run);
@@ -100,8 +99,7 @@ fn compose(run: GlyphRun, size: f32) -> Result<GlyphRun, Error> {
         .map(|g| g.glyph.metrics.advance_x as f64)
         .sum::<f64>();
     if !width.is_finite() || width < 0.0 {
-        return Err(Error::new(
-            ErrorKind::InvalidInput,
+        return Err(FontError::invalid_input(
             "tate-chu-yoko requires a non-negative finite horizontal advance",
         ));
     }
@@ -111,12 +109,10 @@ fn compose(run: GlyphRun, size: f32) -> Result<GlyphRun, Error> {
         1.0
     };
     let shift_x = -width * scale / 2.0;
-    let font = first.glyph.font.ok_or_else(|| {
-        Error::new(
-            ErrorKind::InvalidData,
-            "tate-chu-yoko requires font metrics",
-        )
-    })?;
+    let font = first
+        .glyph
+        .font
+        .ok_or_else(|| FontError::invalid_font("tate-chu-yoko requires font metrics"))?;
     let shift_y = size as f64 / 2.0 + (font.ascent as f64 - font.descent as f64) / 2.0;
     finite(shift_y)?;
     let mut bounds = None;
@@ -143,7 +139,7 @@ fn compose(run: GlyphRun, size: f32) -> Result<GlyphRun, Error> {
             if let GlyphLayer::Path(path) = &mut layer {
                 path.offset_x = finite((x + path.offset_x as f64) * scale + shift_x)?;
                 path.offset_y = finite(y + path.offset_y as f64 + shift_y)?;
-                let mut point = |x: f32, y: f32| -> Result<(f32, f32), Error> {
+                let mut point = |x: f32, y: f32| -> Result<(f32, f32), FontError> {
                     let x = finite(x as f64 * scale)?;
                     let y = finite(y as f64)?;
                     // Enclose separately rounded f32 geometry, not only the
@@ -312,7 +308,7 @@ mod tests {
             }
             assert_eq!(
                 compose(r, 10.0).unwrap_err().kind(),
-                ErrorKind::InvalidInput
+                std::io::ErrorKind::InvalidInput
             );
         }
     }
@@ -329,7 +325,10 @@ mod tests {
                 1 => p.paint_mode = PathPaintMode::Stroke,
                 _ => p.clip_commands.push(Command::MoveTo(0.0, 0.0)),
             }
-            assert_eq!(compose(r, 10.0).unwrap_err().kind(), ErrorKind::Unsupported);
+            assert_eq!(
+                compose(r, 10.0).unwrap_err().kind(),
+                std::io::ErrorKind::Unsupported
+            );
         }
     }
 

@@ -53,6 +53,7 @@ fn noto_picosvg_shared_document_shapes_emoji() {
                     }
                     GlyphLayer::Path(path) => assert!(!path.commands.is_empty(), "{text}"),
                     GlyphLayer::Raster(_) => panic!("{text}: unexpected raster layer"),
+                    _ => panic!("{text}: unexpected layer"),
                 }
             }
         }

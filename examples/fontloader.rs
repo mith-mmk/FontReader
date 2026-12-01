@@ -80,6 +80,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 GlyphLayer::Raster(_) => html.push_str("<li>  raster layer</li>\n"),
                 #[cfg(feature = "svg-fonts")]
                 GlyphLayer::Svg(_) => html.push_str("<li>  svg layer</li>\n"),
+                _ => {}
             }
         }
     }

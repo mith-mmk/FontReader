@@ -6,18 +6,19 @@
 //!
 //! This is intentionally explicit and bounded: it does not claim full Unicode
 //! UAX #14 line breaking, hyphenation, justification, or paragraph BiDi.
+use crate::error::FontError;
 use crate::lines::{select_nearest_line_index, split_hard_lines};
 use crate::{
     CaretAffinity, CaretLayout, CaretPosition, CaretQuality, CaretSource, CompositeFont,
     FontEngine, FontFamily, FontOptions, GlyphRun, GlyphSource, LineCaretPosition, ShapedText,
     TextDirection, TextPosition,
 };
-use std::io::{Error, ErrorKind};
 use std::ops::Range;
 use unicode_segmentation::UnicodeSegmentation;
 
 /// Alignment of wrapped visual lines within `max_inline_extent`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[non_exhaustive]
 pub enum TextAlignment {
     #[default]
     Start,
@@ -47,20 +48,18 @@ impl Default for ParagraphOptions {
 pub(crate) fn validate_paragraph_options(
     options: &ParagraphOptions,
     max_inline_extent: f32,
-) -> Result<(), Error> {
+) -> Result<(), FontError> {
     if !options.first_line_indent.is_finite()
         || options.first_line_indent < 0.0
         || options.first_line_indent >= max_inline_extent
     {
-        return Err(Error::new(
-            ErrorKind::InvalidInput,
+        return Err(FontError::invalid_input(
             "first_line_indent must be finite, non-negative, and smaller than max_inline_extent",
         ));
     }
     if let Some(tab_width) = options.tab_width {
         if !tab_width.is_finite() || tab_width <= 0.0 {
-            return Err(Error::new(
-                ErrorKind::InvalidInput,
+            return Err(FontError::invalid_input(
                 "tab_width must be positive and finite",
             ));
         }
@@ -71,6 +70,7 @@ pub(crate) fn validate_paragraph_options(
 /// Strategy for selecting soft-wrap break points when a line exceeds the
 /// maximum inline extent.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum WrapMode {
     /// Prefer breaking after ASCII space (`' '`) or ideographic space (`'\u{3000}'`)
     /// when a break fits; otherwise fall back to extended grapheme cluster boundaries.
@@ -87,6 +87,7 @@ pub enum WrapMode {
 
 /// How a visual line terminates in [`WrappedLineLayout`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum LineBreakKind {
     /// Terminated by an explicit LF or CRLF in the original text.
     Hard,
@@ -182,7 +183,7 @@ impl WrappedLineLayout {
         text: &str,
         max_inline_extent: f32,
         wrap_mode: WrapMode,
-    ) -> Result<Self, Error> {
+    ) -> Result<Self, FontError> {
         Self::shape_with_paragraph(
             engine,
             text,
@@ -199,7 +200,7 @@ impl WrappedLineLayout {
         max_inline_extent: f32,
         wrap_mode: WrapMode,
         paragraph: ParagraphOptions,
-    ) -> Result<Self, Error> {
+    ) -> Result<Self, FontError> {
         let options = engine.options();
         let line_height = options.line_height.unwrap_or(options.font_size);
         let direction = options.text_direction;
@@ -221,7 +222,7 @@ impl WrappedLineLayout {
         options: FontOptions<'_>,
         max_inline_extent: f32,
         wrap_mode: WrapMode,
-    ) -> Result<Self, Error> {
+    ) -> Result<Self, FontError> {
         Self::shape_family_with_paragraph(
             family,
             text,
@@ -240,7 +241,7 @@ impl WrappedLineLayout {
         max_inline_extent: f32,
         wrap_mode: WrapMode,
         paragraph: ParagraphOptions,
-    ) -> Result<Self, Error> {
+    ) -> Result<Self, FontError> {
         let line_height = options.line_height.unwrap_or(options.font_size);
         let direction = options.text_direction;
         Self::shape_with_options(
@@ -260,7 +261,7 @@ impl WrappedLineLayout {
         text: &str,
         max_inline_extent: f32,
         wrap_mode: WrapMode,
-    ) -> Result<Self, Error> {
+    ) -> Result<Self, FontError> {
         let options = composite.options();
         let line_height = options.line_height.unwrap_or(options.font_size);
         Self::shape_with_options(
@@ -282,13 +283,12 @@ impl WrappedLineLayout {
         wrap_mode: WrapMode,
         paragraph: ParagraphOptions,
         mut shape_line: F,
-    ) -> Result<Self, Error>
+    ) -> Result<Self, FontError>
     where
-        F: FnMut(&str) -> Result<ShapedText, Error>,
+        F: FnMut(&str) -> Result<ShapedText, FontError>,
     {
         if !max_inline_extent.is_finite() || max_inline_extent <= 0.0 {
-            return Err(Error::new(
-                ErrorKind::InvalidInput,
+            return Err(FontError::invalid_input(
                 "max inline extent must be positive and finite",
             ));
         }
@@ -296,8 +296,7 @@ impl WrappedLineLayout {
         // Validate font and options even when no visible glyph is requested.
         shape_line("")?;
         if !line_height.is_finite() || line_height <= 0.0 {
-            return Err(Error::new(
-                ErrorKind::InvalidInput,
+            return Err(FontError::invalid_input(
                 "line height must be positive and finite",
             ));
         }
@@ -476,7 +475,7 @@ impl WrappedLineLayout {
         for (index, mut item) in pending.into_iter().enumerate() {
             let distance = index as f32 * line_height;
             if !distance.is_finite() {
-                return Err(Error::new(ErrorKind::InvalidInput, "line origin overflow"));
+                return Err(FontError::invalid_input("line origin overflow"));
             }
             let extra = (max_inline_extent - item.indent - item.inline_advance).max(0.0);
             let align_offset = match paragraph.alignment {
@@ -506,10 +505,7 @@ impl WrappedLineLayout {
                 .iter()
                 .any(|glyph| !(glyph.x + origin_x).is_finite() || !(glyph.y + origin_y).is_finite())
             {
-                return Err(Error::new(
-                    ErrorKind::InvalidInput,
-                    "translated glyph origin overflow",
-                ));
+                return Err(FontError::invalid_input("translated glyph origin overflow"));
             }
             lines.push(WrappedLine {
                 content: item.content,
@@ -562,7 +558,7 @@ impl WrappedLineLayout {
     /// At a soft-wrap boundary, returns two positions: the end of the preceding
     /// line ([`CaretAffinity::Upstream`]) followed by the start of the next line
     /// ([`CaretAffinity::Downstream`]).
-    pub fn visual_carets(&self, byte_offset: usize) -> Result<Vec<LineCaretPosition>, Error> {
+    pub fn visual_carets(&self, byte_offset: usize) -> Result<Vec<LineCaretPosition>, FontError> {
         let matching: Vec<(usize, &WrappedLine)> = self
             .lines
             .iter()
@@ -572,8 +568,7 @@ impl WrappedLineLayout {
             })
             .collect();
         if matching.is_empty() {
-            return Err(Error::new(
-                ErrorKind::InvalidInput,
+            return Err(FontError::invalid_input(
                 "not an available line-content boundary",
             ));
         }
@@ -601,7 +596,10 @@ impl WrappedLineLayout {
     /// At a soft-wrap boundary, [`CaretAffinity::Upstream`] selects the end of
     /// the preceding visual line and [`CaretAffinity::Downstream`] selects the
     /// start of the continuation line.
-    pub fn caret_positions(&self, position: TextPosition) -> Result<Vec<LineCaretPosition>, Error> {
+    pub fn caret_positions(
+        &self,
+        position: TextPosition,
+    ) -> Result<Vec<LineCaretPosition>, FontError> {
         let offset = position.byte_offset();
         let matching: Vec<(usize, &WrappedLine)> = self
             .lines
@@ -610,8 +608,7 @@ impl WrappedLineLayout {
             .filter(|(_, line)| offset >= line.content.start && offset <= line.content.end)
             .collect();
         if matching.is_empty() {
-            return Err(Error::new(
-                ErrorKind::InvalidInput,
+            return Err(FontError::invalid_input(
                 "not an available line-content boundary",
             ));
         }
@@ -638,10 +635,9 @@ impl WrappedLineLayout {
     /// [`CaretAffinity::Upstream`] for the end of a wrapped line and
     /// [`CaretAffinity::Downstream`] for the start of a continuation line so
     /// [`Self::caret_positions`] round-trips to the same visual line.
-    pub fn hit_test(&self, x: f32, y: f32) -> Result<LineCaretPosition, Error> {
+    pub fn hit_test(&self, x: f32, y: f32) -> Result<LineCaretPosition, FontError> {
         if !x.is_finite() || !y.is_finite() {
-            return Err(Error::new(
-                ErrorKind::InvalidInput,
+            return Err(FontError::invalid_input(
                 "hit-test coordinates must be finite",
             ));
         }
@@ -678,15 +674,12 @@ impl WrappedLineLayout {
         index: usize,
         caret: CaretPosition,
         affinity: CaretAffinity,
-    ) -> Result<LineCaretPosition, Error> {
+    ) -> Result<LineCaretPosition, FontError> {
         let line = &self.lines[index];
         let x = caret.x() + line.origin_x;
         let y = caret.y() + line.origin_y;
         if !x.is_finite() || !y.is_finite() {
-            return Err(Error::new(
-                ErrorKind::InvalidInput,
-                "translated caret overflow",
-            ));
+            return Err(FontError::invalid_input("translated caret overflow"));
         }
         Ok(LineCaretPosition::new(
             TextPosition::new(
@@ -707,9 +700,9 @@ fn shape_and_measure<F>(
     slice: &str,
     direction: TextDirection,
     tab_width: Option<f32>,
-) -> Result<(ShapedText, CaretLayout, f32), Error>
+) -> Result<(ShapedText, CaretLayout, f32), FontError>
 where
-    F: FnMut(&str) -> Result<ShapedText, Error>,
+    F: FnMut(&str) -> Result<ShapedText, FontError>,
 {
     if let Some(tw) = tab_width {
         if slice.contains('\t') {
@@ -727,9 +720,9 @@ fn shape_and_measure_with_tabs<F>(
     slice: &str,
     direction: TextDirection,
     tab_width: f32,
-) -> Result<(ShapedText, CaretLayout, f32), Error>
+) -> Result<(ShapedText, CaretLayout, f32), FontError>
 where
-    F: FnMut(&str) -> Result<ShapedText, Error>,
+    F: FnMut(&str) -> Result<ShapedText, FontError>,
 {
     let vertical = direction == TextDirection::TopToBottom;
     let sign = if direction == TextDirection::RightToLeft {
@@ -817,9 +810,9 @@ fn append_tab_segment<F>(
     sources: &mut Vec<GlyphSource>,
     stops: &mut Vec<CaretPosition>,
     run_index: &mut usize,
-) -> Result<(), Error>
+) -> Result<(), FontError>
 where
-    F: FnMut(&str) -> Result<ShapedText, Error>,
+    F: FnMut(&str) -> Result<ShapedText, FontError>,
 {
     let seg_shaped = shape_line(seg)?;
     let seg_carets = CaretLayout::new(&seg_shaped)?;

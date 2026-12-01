@@ -1,10 +1,10 @@
 //! Explicit character-range font selection, separate from family fallback.
 
+use crate::error::FontError;
 use crate::fontengine::{glyph_run_to_svg, validate_single_line};
 use crate::fontface::{sourced_text_units, SegmentProvenance};
 use crate::fontreader::ParsedTextUnit;
 use crate::{FontFace, FontOptions, FontStretch, FontVariant, FontVariationSetting, GlyphRun};
-use std::io::{Error, ErrorKind};
 
 struct CompositeLayoutResult {
     run: GlyphRun,
@@ -23,12 +23,9 @@ pub struct UnicodeRange {
 
 impl UnicodeRange {
     /// Creates an inclusive range; reversed endpoints return `InvalidInput`.
-    pub fn new(start: char, end: char) -> Result<Self, Error> {
+    pub fn new(start: char, end: char) -> Result<Self, FontError> {
         if start > end {
-            return Err(Error::new(
-                ErrorKind::InvalidInput,
-                "Unicode range is reversed",
-            ));
+            return Err(FontError::invalid_input("Unicode range is reversed"));
         }
         Ok(Self { start, end })
     }
@@ -61,10 +58,9 @@ pub struct CompositeFontRule<'a> {
 impl<'a> CompositeFontRule<'a> {
     /// Creates a rule; empty ranges or faces return `InvalidInput`.
     /// Overlapping ranges are allowed. The first matching rule owns a cluster.
-    pub fn new(ranges: Vec<UnicodeRange>, faces: Vec<&'a FontFace>) -> Result<Self, Error> {
+    pub fn new(ranges: Vec<UnicodeRange>, faces: Vec<&'a FontFace>) -> Result<Self, FontError> {
         if ranges.is_empty() || faces.is_empty() {
-            return Err(Error::new(
-                ErrorKind::InvalidInput,
+            return Err(FontError::invalid_input(
                 "composite rule requires ranges and faces",
             ));
         }
@@ -81,10 +77,9 @@ impl<'a> CompositeFontRule<'a> {
     /// Must be positive and finite; the default is `1.0`. This uses the existing
     /// face-specific line-metric scaling, not units-per-em sizing. The effective
     /// size must also remain positive and finite when a selected span is shaped.
-    pub fn with_size_multiplier(mut self, multiplier: f32) -> Result<Self, Error> {
+    pub fn with_size_multiplier(mut self, multiplier: f32) -> Result<Self, FontError> {
         if !multiplier.is_finite() || multiplier <= 0.0 {
-            return Err(Error::new(
-                ErrorKind::InvalidInput,
+            return Err(FontError::invalid_input(
                 "composite size multiplier must be positive and finite",
             ));
         }
@@ -97,10 +92,9 @@ impl<'a> CompositeFontRule<'a> {
     /// Must be finite; the default is `0.0`. This offset is not multiplied by
     /// font size or the size multiplier. It does not change advances, local
     /// glyph bounds, or the cursor used by subsequent spans.
-    pub fn with_baseline_shift(mut self, shift: f32) -> Result<Self, Error> {
+    pub fn with_baseline_shift(mut self, shift: f32) -> Result<Self, FontError> {
         if !shift.is_finite() {
-            return Err(Error::new(
-                ErrorKind::InvalidInput,
+            return Err(FontError::invalid_input(
                 "composite baseline shift must be finite",
             ));
         }
@@ -183,13 +177,10 @@ pub struct CompositeFont<'a> {
 
 impl<'a> CompositeFont<'a> {
     /// Creates a composition; an empty default face list returns `InvalidInput`.
-    pub fn new(default_faces: Vec<&'a FontFace>) -> Result<Self, Error> {
-        let first = default_faces.first().ok_or_else(|| {
-            Error::new(
-                ErrorKind::InvalidInput,
-                "composite font requires default faces",
-            )
-        })?;
+    pub fn new(default_faces: Vec<&'a FontFace>) -> Result<Self, FontError> {
+        let first = default_faces
+            .first()
+            .ok_or_else(|| FontError::invalid_input("composite font requires default faces"))?;
         let options = FontOptions::new(first);
         Ok(Self {
             default_faces,
@@ -273,14 +264,14 @@ impl<'a> CompositeFont<'a> {
     /// TAB, CR, LF, VT, FF, NEL, U+2028 and U+2029 return `InvalidInput`, with
     /// no partial result. Normal size/stretch validation also applies to empty
     /// text. Both x and y advances carry into subsequent face spans.
-    pub fn shape_ltr(&self, text: &str) -> Result<GlyphRun, Error> {
+    pub fn shape_ltr(&self, text: &str) -> Result<GlyphRun, FontError> {
         Ok(self.shape_ltr_impl(text, false)?.run)
     }
 
     /// Like `shape_ltr`, retaining the actual face, effective size and baseline
     /// adjustments in each raw SVG transform.
     #[cfg(feature = "svg-fonts")]
-    pub fn shape_ltr_with_svg_context(&self, text: &str) -> Result<crate::SvgGlyphRun, Error> {
+    pub fn shape_ltr_with_svg_context(&self, text: &str) -> Result<crate::SvgGlyphRun, FontError> {
         let result = self.shape_ltr_impl(text, false)?;
         Ok(crate::SvgGlyphRun {
             run: result.run,
@@ -293,7 +284,7 @@ impl<'a> CompositeFont<'a> {
     /// Face indices are the first occurrence in the default face list followed
     /// by each rule's face list. Repeated borrowed faces share that index.
     /// These indices are local to this composition, not stable font identifiers.
-    pub fn shape_mapped_ltr(&self, text: &str) -> Result<crate::mapped::ShapedText, Error> {
+    pub fn shape_mapped_ltr(&self, text: &str) -> Result<crate::mapped::ShapedText, FontError> {
         let result = self.shape_ltr_impl(text, true)?;
         let shaped = crate::mapped::ShapedText::new(
             text,
@@ -307,7 +298,7 @@ impl<'a> CompositeFont<'a> {
         Ok(shaped)
     }
 
-    fn shape_ltr_impl(&self, text: &str, mapped: bool) -> Result<CompositeLayoutResult, Error> {
+    fn shape_ltr_impl(&self, text: &str, mapped: bool) -> Result<CompositeLayoutResult, FontError> {
         validate_single_line(text, "composite LTR")?;
         // Reuse normal option validation, including for empty text.
         let mut output = self.default_faces[0]
@@ -395,11 +386,10 @@ impl<'a> CompositeFont<'a> {
         text: &str,
         provenance: &mut SegmentProvenance,
         mapped: bool,
-    ) -> Result<(), Error> {
+    ) -> Result<(), FontError> {
         let size = self.options.font_size * selection.size_multiplier;
         if !size.is_finite() || size <= 0.0 {
-            return Err(Error::new(
-                ErrorKind::InvalidInput,
+            return Err(FontError::invalid_input(
                 "composite effective size must be positive and finite",
             ));
         }
@@ -450,7 +440,7 @@ impl<'a> CompositeFont<'a> {
     }
 
     /// Measures the sum of horizontal advances from [`Self::shape_ltr`], not ink width.
-    pub fn measure_ltr(&self, text: &str) -> Result<f64, Error> {
+    pub fn measure_ltr(&self, text: &str) -> Result<f64, FontError> {
         Ok(self
             .shape_ltr(text)?
             .glyphs
@@ -460,7 +450,7 @@ impl<'a> CompositeFont<'a> {
     }
 
     /// Exports the final [`Self::shape_ltr`] run with normal SVG ink padding.
-    pub fn render_svg_ltr(&self, text: &str) -> Result<String, Error> {
+    pub fn render_svg_ltr(&self, text: &str) -> Result<String, FontError> {
         glyph_run_to_svg(&self.shape_ltr(text)?, &self.svg_unit)
     }
 }
@@ -482,20 +472,19 @@ impl SpanSelection<'_> {
 
 // Confined to compositions that actually selected adjustments: legacy face,
 // family and unadjusted composite numeric behavior is intentionally unchanged.
-fn validate_adjusted_run(run: &GlyphRun) -> Result<(), Error> {
+fn validate_adjusted_run(run: &GlyphRun) -> Result<(), FontError> {
     use crate::commands::{Command, GlyphLayer, GlyphPaint};
-    fn finite(values: &[f32]) -> Result<(), Error> {
+    fn finite(values: &[f32]) -> Result<(), FontError> {
         if values.iter().all(|v| v.is_finite()) {
             Ok(())
         } else {
-            Err(Error::new(
-                ErrorKind::InvalidInput,
+            Err(FontError::invalid_input(
                 "composite adjustments require finite output geometry",
             ))
         }
     }
     let mut extent: Option<(f32, f32, f32, f32)> = None;
-    let mut point = |x: f32, y: f32| -> Result<(), Error> {
+    let mut point = |x: f32, y: f32| -> Result<(), FontError> {
         finite(&[x, y])?;
         extent = Some(match extent {
             Some((a, b, c, d)) => (a.min(x), b.min(y), c.max(x), d.max(y)),
@@ -538,7 +527,7 @@ fn validate_adjusted_run(run: &GlyphRun) -> Result<(), Error> {
                         } else {
                             0.0
                         };
-                    let mut check_point = |px: f32, py: f32| -> Result<(), Error> {
+                    let mut check_point = |px: f32, py: f32| -> Result<(), FontError> {
                         finite(&[px, py])?;
                         point(x + px - padding, y + py - padding)?;
                         point(x + px + padding, y + py + padding)

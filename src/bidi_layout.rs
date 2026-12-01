@@ -3,19 +3,20 @@
 //! are hidden. Shaping retains logical order; visual runs are translated, never
 //! reversed. No wrapping, vertical layout, overrides, or fallback is performed.
 use crate::caret::{authored_carets, CaretSource};
+use crate::error::FontError;
 use crate::wrapped::validate_paragraph_options;
 use crate::{
     CaretAffinity, CaretQuality, FontEngine, FontFamily, FontOptions, GlyphRun, GlyphSource,
     ParagraphOptions, PositionedGlyph, ShapedText, TextAlignment, TextDirection, TextPosition,
     WrapMode,
 };
-use std::io::{Error, ErrorKind};
 use std::ops::Range;
 use unicode_bidi::{BidiInfo, Level};
 use unicode_segmentation::UnicodeSegmentation;
 
 /// Paragraph base direction. Auto uses UAX #9 first-strong detection per hard line.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum BidiBaseDirection {
     Auto,
     LeftToRight,
@@ -139,7 +140,7 @@ impl BidiParagraphLayout {
         engine: &FontEngine<'_>,
         text: &str,
         base: BidiBaseDirection,
-    ) -> Result<Self, Error> {
+    ) -> Result<Self, FontError> {
         engine.shape_mapped("")?;
         if engine.options().text_direction == TextDirection::TopToBottom {
             return Err(unsupported("BiDi paragraph layout is horizontal only"));
@@ -165,7 +166,7 @@ impl BidiParagraphLayout {
         text: &str,
         options: FontOptions<'_>,
         base: BidiBaseDirection,
-    ) -> Result<Self, Error> {
+    ) -> Result<Self, FontError> {
         if options.text_direction == TextDirection::TopToBottom {
             return Err(unsupported("BiDi paragraph layout is horizontal only"));
         }
@@ -189,7 +190,7 @@ impl BidiParagraphLayout {
         base: BidiBaseDirection,
         max_inline_extent: f32,
         wrap_mode: WrapMode,
-    ) -> Result<Self, Error> {
+    ) -> Result<Self, FontError> {
         Self::shape_wrapped_with_options(
             engine,
             text,
@@ -208,7 +209,7 @@ impl BidiParagraphLayout {
         max_inline_extent: f32,
         wrap_mode: WrapMode,
         paragraph: ParagraphOptions,
-    ) -> Result<Self, Error> {
+    ) -> Result<Self, FontError> {
         engine.shape_mapped("")?;
         if engine.options().text_direction == TextDirection::TopToBottom {
             return Err(unsupported("BiDi paragraph layout is horizontal only"));
@@ -236,7 +237,7 @@ impl BidiParagraphLayout {
         base: BidiBaseDirection,
         max_inline_extent: f32,
         wrap_mode: WrapMode,
-    ) -> Result<Self, Error> {
+    ) -> Result<Self, FontError> {
         Self::shape_family_wrapped_with_options(
             family,
             text,
@@ -258,7 +259,7 @@ impl BidiParagraphLayout {
         max_inline_extent: f32,
         wrap_mode: WrapMode,
         paragraph: ParagraphOptions,
-    ) -> Result<Self, Error> {
+    ) -> Result<Self, FontError> {
         if options.text_direction == TextDirection::TopToBottom {
             return Err(unsupported("BiDi paragraph layout is horizontal only"));
         }
@@ -283,9 +284,9 @@ impl BidiParagraphLayout {
         wrap_mode: WrapMode,
         paragraph_options: ParagraphOptions,
         shape_run: &mut F,
-    ) -> Result<Self, Error>
+    ) -> Result<Self, FontError>
     where
-        F: FnMut(&str, TextDirection) -> Result<ShapedText, Error>,
+        F: FnMut(&str, TextDirection) -> Result<ShapedText, FontError>,
     {
         if !line_height.is_finite() || line_height <= 0.0 {
             return Err(invalid("line height must be positive and finite"));
@@ -549,7 +550,7 @@ impl BidiParagraphLayout {
     }
     /// Returns every visual side of this original EGC byte boundary, carrying
     /// its affinity. Same-coordinate upstream/downstream entries are retained.
-    pub fn visual_carets(&self, byte_offset: usize) -> Result<Vec<BidiCaretPosition>, Error> {
+    pub fn visual_carets(&self, byte_offset: usize) -> Result<Vec<BidiCaretPosition>, FontError> {
         let mut found: Vec<_> = self
             .carets
             .iter()
@@ -562,7 +563,10 @@ impl BidiParagraphLayout {
         }
         Ok(found)
     }
-    pub fn caret_positions(&self, position: TextPosition) -> Result<Vec<BidiCaretPosition>, Error> {
+    pub fn caret_positions(
+        &self,
+        position: TextPosition,
+    ) -> Result<Vec<BidiCaretPosition>, FontError> {
         let found: Vec<_> = self
             .visual_carets(position.byte_offset())?
             .into_iter()
@@ -576,7 +580,7 @@ impl BidiParagraphLayout {
     /// Nearest baseline, then nearest inline stop. Outside coordinates clamp.
     /// Exact ties select lower source byte, then Downstream affinity. No ink
     /// containment or typographic line box is inferred.
-    pub fn hit_test(&self, x: f32, y: f32) -> Result<BidiCaretPosition, Error> {
+    pub fn hit_test(&self, x: f32, y: f32) -> Result<BidiCaretPosition, FontError> {
         if !x.is_finite() || !y.is_finite() {
             return Err(invalid("coordinates must be finite"));
         }
@@ -628,7 +632,7 @@ impl BidiParagraphLayout {
 // any partition that changes the existing joining analyzer's forms. Isolates
 // have joining type U, so genuine isolate barriers remain supported.
 #[cfg(feature = "layout")]
-fn validate_joining_boundaries(text: &str, runs: &[Range<usize>]) -> Result<(), Error> {
+fn validate_joining_boundaries(text: &str, runs: &[Range<usize>]) -> Result<(), FontError> {
     let chars: Vec<_> = text.chars().collect();
     let full_forms = crate::unicode::joining::forms(&chars);
     let mut offsets: Vec<_> = text.char_indices().map(|(index, _)| index).collect();
@@ -671,9 +675,9 @@ fn measure_bidi_slice_width<F>(
     vis_range: Range<usize>,
     tab_width: Option<f32>,
     shape_run: &mut F,
-) -> Result<f32, Error>
+) -> Result<f32, FontError>
 where
-    F: FnMut(&str, TextDirection) -> Result<ShapedText, Error>,
+    F: FnMut(&str, TextDirection) -> Result<ShapedText, FontError>,
 {
     let (_, _, width) = shape_bidi_visual_line(
         line_text, 0, bidi, para, boundaries, vis_range, 0, 0.0, false, false, tab_width, shape_run,
@@ -695,9 +699,9 @@ fn shape_bidi_visual_line<F>(
     is_soft_end: bool,
     tab_width: Option<f32>,
     shape_run: &mut F,
-) -> Result<(Vec<BidiVisualRun>, Vec<BidiCaretPosition>, f32), Error>
+) -> Result<(Vec<BidiVisualRun>, Vec<BidiCaretPosition>, f32), FontError>
 where
-    F: FnMut(&str, TextDirection) -> Result<ShapedText, Error>,
+    F: FnMut(&str, TextDirection) -> Result<ShapedText, FontError>,
 {
     let (levels, visual) = bidi.visual_runs(para, vis_range.clone());
     #[cfg(feature = "layout")]
@@ -804,9 +808,9 @@ fn shape_bidi_run_with_tabs<F>(
     direction: TextDirection,
     tab_width: f32,
     shape_run: &mut F,
-) -> Result<(ShapedText, Vec<RunStop>, f32), Error>
+) -> Result<(ShapedText, Vec<RunStop>, f32), FontError>
 where
-    F: FnMut(&str, TextDirection) -> Result<ShapedText, Error>,
+    F: FnMut(&str, TextDirection) -> Result<ShapedText, FontError>,
 {
     let sign = if direction == TextDirection::RightToLeft {
         -1.0f32
@@ -1019,11 +1023,11 @@ fn justify_bidi_line(
     }
     true
 }
-fn unsupported(message: &str) -> Error {
-    Error::new(ErrorKind::Unsupported, message)
+fn unsupported(message: &str) -> FontError {
+    FontError::unsupported(message)
 }
-fn invalid(message: &str) -> Error {
-    Error::new(ErrorKind::InvalidInput, message)
+fn invalid(message: &str) -> FontError {
+    FontError::invalid_input(message)
 }
 fn control(ch: char) -> bool {
     crate::fontreader::Font::is_bidi_format_control(ch)
@@ -1033,7 +1037,7 @@ fn control(ch: char) -> bool {
 // positions. Any other missing ownership is rejected, never guessed.
 type RunStop = (usize, f32, CaretQuality, CaretSource);
 
-fn run_stops(shaped: &ShapedText) -> Result<(Vec<RunStop>, f32), Error> {
+fn run_stops(shaped: &ShapedText) -> Result<(Vec<RunStop>, f32), FontError> {
     let text = shaped.text();
     let graphemes: Vec<_> = text
         .grapheme_indices(true)
@@ -1431,7 +1435,7 @@ mod tests {
             BidiParagraphLayout::shape(&engine, "ب\u{200e}ب", BidiBaseDirection::RightToLeft);
         if cfg!(feature = "layout") {
             let error = result.unwrap_err();
-            assert_eq!(error.kind(), ErrorKind::Unsupported);
+            assert_eq!(error.kind(), std::io::ErrorKind::Unsupported);
             assert!(error.to_string().contains("contextual joining crosses"));
         } else {
             // Without layout, contextual joining is already absent by contract.

@@ -6,16 +6,17 @@ use crate::commands::{
     GlyphPaint, GlyphRadialGradient, GlyphRun, PathPaintMode, PositionedGlyph, RasterGlyphLayer,
     RasterGlyphSource, TextDirection,
 };
+use crate::error::FontError;
 use crate::fontface::FontFace;
 use crate::util;
 use base64::{engine::general_purpose, Engine as _};
 use std::fmt::Write as _;
-use std::io::{Error, ErrorKind};
 
 mod tate_chu_yoko;
 
 /// Public shaping direction used by [`FontEngine`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[non_exhaustive]
 pub enum ShapingPolicy {
     #[default]
     LeftToRight,
@@ -216,7 +217,7 @@ impl<'a> FontEngine<'a> {
     }
 
     /// Shapes text into a [`GlyphRun`].
-    pub fn shape(&self, text: &str) -> Result<GlyphRun, Error> {
+    pub fn shape(&self, text: &str) -> Result<GlyphRun, FontError> {
         self.text2glyph_run(text)
     }
 
@@ -224,13 +225,13 @@ impl<'a> FontEngine<'a> {
     /// explicit SVG viewport-to-output transform. Existing layer fields and
     /// SVG document bytes are unchanged. No inferred scale from glyph advance.
     #[cfg(feature = "svg-fonts")]
-    pub fn shape_with_svg_context(&self, text: &str) -> Result<crate::SvgGlyphRun, Error> {
+    pub fn shape_with_svg_context(&self, text: &str) -> Result<crate::SvgGlyphRun, FontError> {
         let run = self.shape(text)?;
         self.svg_glyph_run(run, false)
     }
 
     #[cfg(feature = "svg-fonts")]
-    fn svg_glyph_run(&self, run: GlyphRun, turned: bool) -> Result<crate::SvgGlyphRun, Error> {
+    fn svg_glyph_run(&self, run: GlyphRun, turned: bool) -> Result<crate::SvgGlyphRun, FontError> {
         let mut placements = crate::commands::SvgPlacements::default();
         placements.append_run(self.face.font(), &self.options(), &run.glyphs, 0, turned)?;
         Ok(crate::SvgGlyphRun { run, placements })
@@ -241,7 +242,7 @@ impl<'a> FontEngine<'a> {
         text: &str,
         output: crate::fontreader::MappedGlyphOutput,
         options: &FontOptions<'_>,
-    ) -> Result<crate::ShapedText, Error> {
+    ) -> Result<crate::ShapedText, FontError> {
         let sources = output
             .ranges
             .into_iter()
@@ -266,7 +267,7 @@ impl<'a> FontEngine<'a> {
 
     /// Shapes with original UTF-8 source ownership, without changing the legacy run.
     /// This uses one selected face and an explicit direction, not paragraph BiDi.
-    pub fn shape_mapped(&self, text: &str) -> Result<crate::ShapedText, Error> {
+    pub fn shape_mapped(&self, text: &str) -> Result<crate::ShapedText, FontError> {
         let options = self.options();
         let output = self
             .face
@@ -279,7 +280,7 @@ impl<'a> FontEngine<'a> {
         &self,
         text: &str,
         direction: TextDirection,
-    ) -> Result<crate::ShapedText, Error> {
+    ) -> Result<crate::ShapedText, FontError> {
         let options = self.options().with_text_direction(direction);
         let output = self
             .face
@@ -309,7 +310,7 @@ impl<'a> FontEngine<'a> {
     /// partial run. TAB, CR, LF, VT, FF, NEL, U+2028 and U+2029 return
     /// `InvalidInput`. This is a single-face LTR operation, not BiDi or Unicode
     /// mixed-orientation layout. Existing horizontal shaping limits apply.
-    pub fn shape_sideways_ltr(&self, text: &str) -> Result<GlyphRun, Error> {
+    pub fn shape_sideways_ltr(&self, text: &str) -> Result<GlyphRun, FontError> {
         validate_single_line(text, "sideways LTR")?;
         let run = self
             .face
@@ -326,7 +327,7 @@ impl<'a> FontEngine<'a> {
     pub fn shape_sideways_ltr_with_svg_context(
         &self,
         text: &str,
-    ) -> Result<crate::SvgGlyphRun, Error> {
+    ) -> Result<crate::SvgGlyphRun, FontError> {
         validate_single_line(text, "sideways LTR")?;
         let run = self
             .face
@@ -336,7 +337,7 @@ impl<'a> FontEngine<'a> {
     }
 
     /// Measures the absolute sum of the rotated run's y advances.
-    pub fn measure_sideways_ltr(&self, text: &str) -> Result<f64, Error> {
+    pub fn measure_sideways_ltr(&self, text: &str) -> Result<f64, FontError> {
         Ok(self.measure_layout_sideways_ltr(text)?.inline_advance)
     }
 
@@ -346,13 +347,13 @@ impl<'a> FontEngine<'a> {
     /// positioned origin and its full advance-vector endpoint; block extent
     /// is their x extent (not a font line height). Empty runs have no bounds
     /// and zero extents; spaces retain their horizontal advance, rotated down.
-    pub fn measure_layout_sideways_ltr(&self, text: &str) -> Result<LayoutMetrics, Error> {
+    pub fn measure_layout_sideways_ltr(&self, text: &str) -> Result<LayoutMetrics, FontError> {
         let run = self.shape_sideways_ltr(text)?;
         Ok(measure_vertical_run(&run))
     }
 
     /// Exports [`Self::shape_sideways_ltr`] with the normal SVG ink padding.
-    pub fn render_svg_sideways_ltr(&self, text: &str) -> Result<String, Error> {
+    pub fn render_svg_sideways_ltr(&self, text: &str) -> Result<String, FontError> {
         glyph_run_to_svg(&self.shape_sideways_ltr(text)?, &self.svg_unit)
     }
 
@@ -380,7 +381,7 @@ impl<'a> FontEngine<'a> {
     /// rejects tabs/line-break controls, and fails without a partial run.
     /// Existing LTR shaping and variation support limits apply. No BiDi, family
     /// fallback, multiline layout, or full OpenType shaping is provided.
-    pub fn shape_vertical_mixed_ltr(&self, text: &str) -> Result<GlyphRun, Error> {
+    pub fn shape_vertical_mixed_ltr(&self, text: &str) -> Result<GlyphRun, FontError> {
         validate_single_line(text, "mixed vertical LTR")?;
         let options = self.options();
         let font = self.face.font();
@@ -389,7 +390,7 @@ impl<'a> FontEngine<'a> {
         let groups = mixed_orientation_groups(text);
         if groups.is_empty() {
             // Preserve the underlying option validation even for empty text.
-            return font.text2glyph_run_mixed_upright(text, &options);
+            return Ok(font.text2glyph_run_mixed_upright(text, &options)?);
         }
         for (group, sideways) in groups {
             let (mut run, shift_x) = if sideways {
@@ -429,7 +430,7 @@ impl<'a> FontEngine<'a> {
     pub fn shape_vertical_mixed_ltr_mapped(
         &self,
         text: &str,
-    ) -> Result<crate::vertical_mapped::VerticalMappedLayout, Error> {
+    ) -> Result<crate::vertical_mapped::VerticalMappedLayout, FontError> {
         self.shape_vertical_mixed_ltr_mapped_impl(text, false)
     }
 
@@ -440,7 +441,7 @@ impl<'a> FontEngine<'a> {
     pub fn shape_vertical_mixed_ltr_with_svg_context(
         &self,
         text: &str,
-    ) -> Result<crate::SvgGlyphRun, Error> {
+    ) -> Result<crate::SvgGlyphRun, FontError> {
         Ok(self
             .shape_vertical_mixed_ltr_mapped_with_svg_context(text)?
             .into_svg_run())
@@ -452,7 +453,7 @@ impl<'a> FontEngine<'a> {
     pub fn shape_vertical_mixed_ltr_mapped_with_svg_context(
         &self,
         text: &str,
-    ) -> Result<crate::vertical_mapped::VerticalMappedLayout, Error> {
+    ) -> Result<crate::vertical_mapped::VerticalMappedLayout, FontError> {
         self.shape_vertical_mixed_ltr_mapped_impl(text, true)
     }
 
@@ -460,7 +461,7 @@ impl<'a> FontEngine<'a> {
         &self,
         text: &str,
         allow_raw_svg: bool,
-    ) -> Result<crate::vertical_mapped::VerticalMappedLayout, Error> {
+    ) -> Result<crate::vertical_mapped::VerticalMappedLayout, FontError> {
         use crate::vertical_mapped::{VerticalGroup, VerticalMappedLayout};
         validate_single_line(text, "mixed vertical LTR")?;
         let options = self.options();
@@ -495,8 +496,7 @@ impl<'a> FontEngine<'a> {
                 0.0
             };
             if !shift_x.is_finite() {
-                return Err(Error::new(
-                    ErrorKind::InvalidInput,
+                return Err(FontError::invalid_input(
                     "mixed vertical centering overflow",
                 ));
             }
@@ -533,8 +533,7 @@ impl<'a> FontEngine<'a> {
             };
             let translation = (pen_x + shift_x, pen_y);
             if !translation.0.is_finite() || !translation.1.is_finite() {
-                return Err(Error::new(
-                    ErrorKind::InvalidInput,
+                return Err(FontError::invalid_input(
                     "mixed vertical translation overflow",
                 ));
             }
@@ -551,8 +550,7 @@ impl<'a> FontEngine<'a> {
                     || !advance_x.is_finite()
                     || !advance_y.is_finite()
                 {
-                    return Err(Error::new(
-                        ErrorKind::InvalidInput,
+                    return Err(FontError::invalid_input(
                         "mixed vertical glyph or advance overflow",
                     ));
                 }
@@ -578,10 +576,7 @@ impl<'a> FontEngine<'a> {
             pen_x += advance_x;
             pen_y += advance_y;
             if !pen_x.is_finite() || !pen_y.is_finite() {
-                return Err(Error::new(
-                    ErrorKind::InvalidInput,
-                    "mixed vertical pen overflow",
-                ));
+                return Err(FontError::invalid_input("mixed vertical pen overflow"));
             }
             byte_start += group.len();
         }
@@ -592,40 +587,43 @@ impl<'a> FontEngine<'a> {
     }
 
     /// Measures the absolute sum of the mixed run's final y advances.
-    pub fn measure_vertical_mixed_ltr(&self, text: &str) -> Result<f64, Error> {
+    pub fn measure_vertical_mixed_ltr(&self, text: &str) -> Result<f64, FontError> {
         Ok(self.measure_layout_vertical_mixed_ltr(text)?.inline_advance)
     }
 
     /// Measures exactly [`Self::shape_vertical_mixed_ltr`], including both
     /// components of every positioned origin and advance-vector endpoint.
-    pub fn measure_layout_vertical_mixed_ltr(&self, text: &str) -> Result<LayoutMetrics, Error> {
+    pub fn measure_layout_vertical_mixed_ltr(
+        &self,
+        text: &str,
+    ) -> Result<LayoutMetrics, FontError> {
         Ok(measure_vertical_run(&self.shape_vertical_mixed_ltr(text)?))
     }
 
     /// Exports the final mixed run with the normal SVG ink padding.
-    pub fn render_svg_vertical_mixed_ltr(&self, text: &str) -> Result<String, Error> {
+    pub fn render_svg_vertical_mixed_ltr(&self, text: &str) -> Result<String, FontError> {
         glyph_run_to_svg(&self.shape_vertical_mixed_ltr(text)?, &self.svg_unit)
     }
 
     /// Shapes text into a [`GlyphRun`].
-    pub fn text2glyph_run(&self, text: &str) -> Result<GlyphRun, Error> {
+    pub fn text2glyph_run(&self, text: &str) -> Result<GlyphRun, FontError> {
         let mut options = self.options();
         options.font = Some(crate::FontRef::Loaded(self.face));
         crate::commands::text2commands(text, options)
     }
 
     /// Alias for [`FontEngine::text2glyph_run`].
-    pub fn text2commands(&self, text: &str) -> Result<GlyphRun, Error> {
+    pub fn text2commands(&self, text: &str) -> Result<GlyphRun, FontError> {
         self.text2glyph_run(text)
     }
 
     /// Measures the inline extent of shaped text.
-    pub fn measure(&self, text: &str) -> Result<f64, Error> {
+    pub fn measure(&self, text: &str) -> Result<f64, FontError> {
         Ok(self.measure_layout(text)?.inline_advance)
     }
 
     /// Measures logical and ink extents from the same run returned by [`Self::shape`].
-    pub fn measure_layout(&self, text: &str) -> Result<LayoutMetrics, Error> {
+    pub fn measure_layout(&self, text: &str) -> Result<LayoutMetrics, FontError> {
         let run = self.text2glyph_run(text)?;
         let direction = self.options().text_direction;
         let inline_advance: f32 = match direction {
@@ -693,33 +691,32 @@ impl<'a> FontEngine<'a> {
     }
 
     /// Renders shaped text to SVG.
-    pub fn render_svg(&self, text: &str) -> Result<String, Error> {
+    pub fn render_svg(&self, text: &str) -> Result<String, FontError> {
         self.text2svg(text)
     }
 
     /// Renders text to SVG using vertical flow regardless of the current policy.
-    pub fn render_svg_vertical(&self, text: &str) -> Result<String, Error> {
+    pub fn render_svg_vertical(&self, text: &str) -> Result<String, FontError> {
         self.clone().with_vertical_flow().render_svg(text)
     }
 
     /// Alias for [`FontEngine::render_svg`].
-    pub fn text2svg(&self, text: &str) -> Result<String, Error> {
+    pub fn text2svg(&self, text: &str) -> Result<String, FontError> {
         let run = self.text2glyph_run(text)?;
         glyph_run_to_svg(&run, &self.svg_unit)
     }
 }
 
-pub(crate) fn validate_single_line(text: &str, context: &str) -> Result<(), Error> {
+pub(crate) fn validate_single_line(text: &str, context: &str) -> Result<(), FontError> {
     if text.chars().any(|ch| {
         matches!(
             ch,
             '\t' | '\r' | '\n' | '\u{000b}' | '\u{000c}' | '\u{0085}' | '\u{2028}' | '\u{2029}'
         )
     }) {
-        return Err(Error::new(
-            ErrorKind::InvalidInput,
-            format!("{context} requires one line without tabs or line-break controls"),
-        ));
+        return Err(FontError::invalid_input(format!(
+            "{context} requires one line without tabs or line-break controls"
+        )));
     }
     Ok(())
 }
@@ -784,7 +781,7 @@ fn measure_vertical_run(run: &GlyphRun) -> LayoutMetrics {
     }
 }
 
-fn validate_outline_run(run: &GlyphRun, context: &str) -> Result<(), Error> {
+fn validate_outline_run(run: &GlyphRun, context: &str) -> Result<(), FontError> {
     validate_vertical_layers(run, context, false)
 }
 
@@ -792,7 +789,7 @@ fn validate_vertical_layers(
     run: &GlyphRun,
     context: &str,
     allow_raw_svg: bool,
-) -> Result<(), Error> {
+) -> Result<(), FontError> {
     let _ = allow_raw_svg;
     // Validate the entire run before changing any geometry. Capability-based
     // scope also permits pathified SVG or foreground COLR that meets it.
@@ -807,10 +804,9 @@ fn validate_vertical_layers(
                     && path.paint_mode == PathPaintMode::Fill
                     && path.clip_commands.is_empty())
             {
-                return Err(Error::new(
-                    ErrorKind::Unsupported,
-                    format!("{context} supports only current-color, clip-free fill paths"),
-                ));
+                return Err(FontError::unsupported(format!(
+                    "{context} supports only current-color, clip-free fill paths"
+                )));
             }
         }
     }
@@ -821,7 +817,7 @@ pub(crate) fn validate_vertical_run(
     run: &mut GlyphRun,
     context: &str,
     allow_raw_svg: bool,
-) -> Result<(), Error> {
+) -> Result<(), FontError> {
     #[cfg(feature = "svg-fonts")]
     if allow_raw_svg {
         for glyph in &mut run.glyphs {
@@ -841,8 +837,7 @@ pub(crate) fn validate_vertical_run(
                     .iter()
                     .any(|layer| matches!(layer, GlyphLayer::Raster(_)))
             {
-                return Err(Error::new(
-                    ErrorKind::Unsupported,
+                return Err(FontError::unsupported(
                     "ambiguous mixed SVG glyph representation",
                 ));
             }
@@ -859,14 +854,14 @@ pub(crate) fn validate_vertical_run(
     validate_outline_run(run, context)
 }
 
-fn rotate_sideways_ltr(run: GlyphRun) -> Result<GlyphRun, Error> {
+fn rotate_sideways_ltr(run: GlyphRun) -> Result<GlyphRun, FontError> {
     rotate_sideways_run(run, false)
 }
 
 pub(crate) fn rotate_sideways_run(
     mut run: GlyphRun,
     allow_raw_svg: bool,
-) -> Result<GlyphRun, Error> {
+) -> Result<GlyphRun, FontError> {
     validate_vertical_run(&mut run, "sideways LTR", allow_raw_svg)?;
     for positioned in &mut run.glyphs {
         (positioned.x, positioned.y) = (-positioned.y, positioned.x);
@@ -1078,7 +1073,7 @@ mod tests {
             let original = format!("{run:?}");
             assert_eq!(
                 rotate_sideways_ltr(run.clone()).unwrap_err().kind(),
-                ErrorKind::Unsupported
+                std::io::ErrorKind::Unsupported
             );
             assert_eq!(format!("{run:?}"), original);
         }
@@ -1191,7 +1186,7 @@ mod tests {
     }
 }
 
-pub(crate) fn glyph_run_to_svg(run: &GlyphRun, fontunit: &str) -> Result<String, Error> {
+pub(crate) fn glyph_run_to_svg(run: &GlyphRun, fontunit: &str) -> Result<String, FontError> {
     let Some(bounds) = glyph_run_bounds(run)? else {
         let size = format!("0{}", fontunit);
         return Ok(format!(
@@ -1250,8 +1245,7 @@ pub(crate) fn glyph_run_to_svg(run: &GlyphRun, fontunit: &str) -> Result<String,
                 #[cfg(feature = "svg-fonts")]
                 GlyphLayer::Svg(layer) => {
                     let _ = (layer, glyph);
-                    return Err(Error::new(
-                        ErrorKind::Unsupported,
+                    return Err(FontError::unsupported(
                         "unsafe or unsupported embedded SVG glyph layer",
                     ));
                 }
@@ -1271,7 +1265,7 @@ pub(crate) fn glyph_run_to_svg(run: &GlyphRun, fontunit: &str) -> Result<String,
     Ok(svg)
 }
 
-fn glyph_run_bounds(run: &GlyphRun) -> Result<Option<GlyphBounds>, Error> {
+fn glyph_run_bounds(run: &GlyphRun) -> Result<Option<GlyphBounds>, FontError> {
     let mut bounds = None;
 
     for glyph in &run.glyphs {
@@ -1294,7 +1288,7 @@ fn glyph_run_bounds(run: &GlyphRun) -> Result<Option<GlyphBounds>, Error> {
     Ok(bounds)
 }
 
-fn glyph_layer_bounds(glyph: &PositionedGlyph) -> Result<Option<GlyphBounds>, Error> {
+fn glyph_layer_bounds(glyph: &PositionedGlyph) -> Result<Option<GlyphBounds>, FontError> {
     let mut bounds = None;
 
     for layer in &glyph.glyph.layers {
@@ -1657,7 +1651,7 @@ fn raster_layer_to_svg_image(
     raster: &RasterGlyphLayer,
     glyph_x: f32,
     glyph_y: f32,
-) -> Result<String, Error> {
+) -> Result<String, FontError> {
     let Some((width, height)) = raster_layer_dimensions(raster)? else {
         return Ok(String::new());
     };
@@ -1665,8 +1659,7 @@ fn raster_layer_to_svg_image(
     match &raster.source {
         RasterGlyphSource::Encoded(data) => {
             let Some((mime, _, _)) = util::sniff_encoded_image_dimensions(data) else {
-                return Err(Error::new(
-                    ErrorKind::Unsupported,
+                return Err(FontError::unsupported(
                     "encoded raster glyph format is not supported for SVG export",
                 ));
             };
@@ -1681,19 +1674,17 @@ fn raster_layer_to_svg_image(
                 encoded
             ))
         }
-        RasterGlyphSource::Rgba { .. } => Err(Error::new(
-            ErrorKind::Unsupported,
+        RasterGlyphSource::Rgba { .. } => Err(FontError::unsupported(
             "RGBA raster glyph layers are not supported for SVG export yet",
         )),
     }
 }
 
-fn raster_layer_dimensions(raster: &RasterGlyphLayer) -> Result<Option<(f32, f32)>, Error> {
+fn raster_layer_dimensions(raster: &RasterGlyphLayer) -> Result<Option<(f32, f32)>, FontError> {
     let (source_width, source_height) = match &raster.source {
         RasterGlyphSource::Encoded(data) => {
             let Some((_, width, height)) = util::sniff_encoded_image_dimensions(data) else {
-                return Err(Error::new(
-                    ErrorKind::Unsupported,
+                return Err(FontError::unsupported(
                     "encoded raster glyph format is not supported for SVG export",
                 ));
             };

@@ -3312,7 +3312,7 @@ mod tests {
     }
 
     #[cfg(feature = "layout")]
-    fn yu_gothic_font() -> Option<crate::LoadedFont> {
+    fn yu_gothic_font() -> Option<crate::FontFace> {
         let path = yu_gothic_regular_collection_path();
         if !path.exists() {
             return None;
@@ -3553,7 +3553,7 @@ mod tests {
         )
     }
 
-    fn font_supports_text(font: &crate::LoadedFont, text: &str) -> bool {
+    fn font_supports_text(font: &crate::FontFace, text: &str) -> bool {
         let Some(cmap) = font.font().cmap.as_ref() else {
             return false;
         };
@@ -3869,7 +3869,7 @@ mod tests {
     }
 
     #[cfg(feature = "layout")]
-    fn first_real_arabic_joining_pair(font: &crate::LoadedFont) -> Option<(String, Vec<usize>)> {
+    fn first_real_arabic_joining_pair(font: &crate::FontFace) -> Option<(String, Vec<usize>)> {
         let gsub = font.font().gsub.as_ref()?;
         let cmap = font.font().cmap.as_ref()?;
         let candidates: Vec<char> = (0x0621u32..=0x064Au32)
@@ -3905,7 +3905,7 @@ mod tests {
     }
 
     #[cfg(feature = "layout")]
-    fn first_real_arabic_rlig_sequence(font: &crate::LoadedFont) -> Option<(String, usize)> {
+    fn first_real_arabic_rlig_sequence(font: &crate::FontFace) -> Option<(String, usize)> {
         let gsub = font.font().gsub.as_ref()?;
         let cmap = font.font().cmap.as_ref()?;
         let candidates: Vec<char> = (0x0621u32..=0x064Au32)
@@ -3944,7 +3944,7 @@ mod tests {
 
     #[cfg(feature = "layout")]
     fn first_real_arabic_contextual_sequence_in_font(
-        font: &crate::LoadedFont,
+        font: &crate::FontFace,
     ) -> Option<(String, Vec<usize>)> {
         let gsub = font.font().gsub.as_ref()?;
         let cmap = font.font().cmap.as_ref()?;
@@ -4017,7 +4017,7 @@ mod tests {
 
     #[cfg(feature = "layout")]
     fn first_real_mark_attachment_cluster(
-        font: &crate::LoadedFont,
+        font: &crate::FontFace,
         base_range: std::ops::RangeInclusive<u32>,
         mark_range: std::ops::RangeInclusive<u32>,
     ) -> Option<String> {
@@ -4055,7 +4055,7 @@ mod tests {
 
     #[cfg(feature = "layout")]
     fn first_real_mark_cluster(
-        font: &crate::LoadedFont,
+        font: &crate::FontFace,
         base_range: std::ops::RangeInclusive<u32>,
         mark_range: std::ops::RangeInclusive<u32>,
     ) -> Option<String> {
@@ -4087,7 +4087,7 @@ mod tests {
         paths: &[std::path::PathBuf],
         locale: &str,
         is_right_to_left: bool,
-        detector: fn(&crate::LoadedFont) -> Option<String>,
+        detector: fn(&crate::FontFace) -> Option<String>,
     ) -> usize {
         let mut successes = 0usize;
 
@@ -4129,18 +4129,18 @@ mod tests {
     }
 
     #[cfg(feature = "layout")]
-    fn detect_arabic_mark_cluster(font: &crate::LoadedFont) -> Option<String> {
+    fn detect_arabic_mark_cluster(font: &crate::FontFace) -> Option<String> {
         first_real_mark_cluster(font, 0x0621..=0x064A, 0x0610..=0x065F)
     }
 
     #[cfg(feature = "layout")]
-    fn detect_syriac_mark_attachment_cluster(font: &crate::LoadedFont) -> Option<String> {
+    fn detect_syriac_mark_attachment_cluster(font: &crate::FontFace) -> Option<String> {
         first_real_mark_attachment_cluster(font, 0x0710..=0x072C, 0x0730..=0x074A)
     }
 
     #[cfg(feature = "layout")]
     fn first_real_gpos_mark_to_base_cluster(
-        font: &crate::LoadedFont,
+        font: &crate::FontFace,
         locale: &str,
         base_range: std::ops::RangeInclusive<u32>,
         mark_range: std::ops::RangeInclusive<u32>,
@@ -4187,7 +4187,7 @@ mod tests {
 
     #[cfg(feature = "layout")]
     fn first_real_gpos_mark_stack_cluster(
-        font: &crate::LoadedFont,
+        font: &crate::FontFace,
         locale: &str,
         base_range: std::ops::RangeInclusive<u32>,
         mark_range: std::ops::RangeInclusive<u32>,
@@ -4255,24 +4255,24 @@ mod tests {
     }
 
     #[cfg(feature = "layout")]
-    fn detect_hebrew_mark_cluster(font: &crate::LoadedFont) -> Option<String> {
+    fn detect_hebrew_mark_cluster(font: &crate::FontFace) -> Option<String> {
         first_real_mark_cluster(font, 0x05D0..=0x05EA, 0x0591..=0x05C7)
     }
 
     #[cfg(feature = "layout")]
-    fn detect_arabic_mark_stack_cluster(font: &crate::LoadedFont) -> Option<String> {
+    fn detect_arabic_mark_stack_cluster(font: &crate::FontFace) -> Option<String> {
         first_real_gpos_mark_stack_cluster(font, "ar", 0x0621..=0x064A, 0x0610..=0x065F)
             .map(|(cluster, _, _)| cluster)
     }
 
     #[cfg(feature = "layout")]
-    fn detect_syriac_mark_stack_cluster(font: &crate::LoadedFont) -> Option<String> {
+    fn detect_syriac_mark_stack_cluster(font: &crate::FontFace) -> Option<String> {
         first_real_gpos_mark_stack_cluster(font, "syr-Syrc", 0x0710..=0x072C, 0x0730..=0x074A)
             .map(|(cluster, _, _)| cluster)
     }
 
     #[cfg(feature = "layout")]
-    fn detect_tibetan_mark_cluster(font: &crate::LoadedFont) -> Option<String> {
+    fn detect_tibetan_mark_cluster(font: &crate::FontFace) -> Option<String> {
         let cmap = font.font().cmap.as_ref()?;
 
         for base in 0x0F40..=0x0F6C {
@@ -4309,7 +4309,7 @@ mod tests {
     }
 
     #[cfg(feature = "layout")]
-    fn first_real_kern_pair(font: &crate::LoadedFont) -> Option<(char, char, i16)> {
+    fn first_real_kern_pair(font: &crate::FontFace) -> Option<(char, char, i16)> {
         let gpos = font.font().gpos.as_ref()?;
         let cmap = font.font().cmap.as_ref()?;
         let candidates = "AVWToYLT.,abcdefghijklmnopqrstuvwxyz";
@@ -4407,7 +4407,7 @@ mod tests {
     }
 
     #[cfg(feature = "layout")]
-    fn first_real_vertical_substitution(font: &crate::LoadedFont) -> Option<(char, u16, u16)> {
+    fn first_real_vertical_substitution(font: &crate::FontFace) -> Option<(char, u16, u16)> {
         let gsub = font.font().gsub.as_ref()?;
         let cmap = font.font().cmap.as_ref()?;
 
@@ -4859,7 +4859,7 @@ mod tests {
     mod external_corpus {
         use super::*;
 
-        fn real_variation_sequence(font: &crate::LoadedFont) -> (String, usize) {
+        fn real_variation_sequence(font: &crate::FontFace) -> (String, usize) {
             let cmap = font.font().cmap.as_ref().expect("cmap");
             let format14 = cmap
                 .cmap_encodings

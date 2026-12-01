@@ -3,11 +3,11 @@
 //! This is not automatic wrapping, paragraph BiDi, mixed vertical orientation,
 //! or font fallback. Each line is shaped with the same selected engine face.
 //! Line origins follow a fixed baseline step, not inferred ink or line boxes.
+use crate::error::FontError;
 use crate::{
     CaretLayout, CaretPosition, CaretQuality, CompositeFont, FontEngine, FontFamily, FontOptions,
     ShapedText, TextDirection, TextPosition,
 };
-use std::io::{Error, ErrorKind};
 use std::ops::Range;
 
 /// A shaped content line plus its source range and translation. To render,
@@ -110,7 +110,7 @@ impl HardLineLayout {
     /// step is `options.line_height.unwrap_or(options.font_size)`.
     /// Bare CR, tabs, other line/control characters and BiDi formatting controls
     /// are rejected, not silently normalized. Empty input produces one line.
-    pub fn shape(engine: &FontEngine<'_>, text: &str) -> Result<Self, Error> {
+    pub fn shape(engine: &FontEngine<'_>, text: &str) -> Result<Self, FontError> {
         let options = engine.options();
         let line_height = options.line_height.unwrap_or(options.font_size);
         let direction = options.text_direction;
@@ -125,7 +125,7 @@ impl HardLineLayout {
         family: &FontFamily,
         text: &str,
         options: FontOptions<'_>,
-    ) -> Result<Self, Error> {
+    ) -> Result<Self, FontError> {
         let line_height = options.line_height.unwrap_or(options.font_size);
         let direction = options.text_direction;
         Self::shape_with(text, direction, line_height, |slice| {
@@ -135,7 +135,10 @@ impl HardLineLayout {
 
     /// Shapes each LF/CRLF-delimited horizontal LTR slice using [`CompositeFont`].
     /// The fixed step is `composite.options().line_height.unwrap_or(composite.options().font_size)`.
-    pub fn shape_composite_ltr(composite: &CompositeFont<'_>, text: &str) -> Result<Self, Error> {
+    pub fn shape_composite_ltr(
+        composite: &CompositeFont<'_>,
+        text: &str,
+    ) -> Result<Self, FontError> {
         let options = composite.options();
         let line_height = options.line_height.unwrap_or(options.font_size);
         Self::shape_with(text, TextDirection::LeftToRight, line_height, |slice| {
@@ -148,15 +151,14 @@ impl HardLineLayout {
         direction: TextDirection,
         line_height: f32,
         mut shape_line: F,
-    ) -> Result<Self, Error>
+    ) -> Result<Self, FontError>
     where
-        F: FnMut(&str) -> Result<ShapedText, Error>,
+        F: FnMut(&str) -> Result<ShapedText, FontError>,
     {
         // Validate font and options even when no visible glyph is requested.
         shape_line("")?;
         if !line_height.is_finite() || line_height <= 0.0 {
-            return Err(Error::new(
-                ErrorKind::InvalidInput,
+            return Err(FontError::invalid_input(
                 "line height must be positive and finite",
             ));
         }
@@ -165,7 +167,7 @@ impl HardLineLayout {
         for (index, (content, line_break)) in ranges.into_iter().enumerate() {
             let distance = index as f32 * line_height;
             if !distance.is_finite() {
-                return Err(Error::new(ErrorKind::InvalidInput, "line origin overflow"));
+                return Err(FontError::invalid_input("line origin overflow"));
             }
             let (origin_x, origin_y) = if direction == TextDirection::TopToBottom {
                 (-distance, 0.0)
@@ -180,10 +182,7 @@ impl HardLineLayout {
                 .iter()
                 .any(|glyph| !(glyph.x + origin_x).is_finite() || !(glyph.y + origin_y).is_finite())
             {
-                return Err(Error::new(
-                    ErrorKind::InvalidInput,
-                    "translated glyph origin overflow",
-                ));
+                return Err(FontError::invalid_input("translated glyph origin overflow"));
             }
             lines.push(HardLine {
                 content,
@@ -218,19 +217,17 @@ impl HardLineLayout {
     /// Resolves a global UTF-8 EGC boundary. Before and after a line break are
     /// distinct positions; the interior of CRLF is invalid. Affinity is retained
     /// but does not change geometry, since no soft wrap or BiDi is performed.
-    pub fn caret_positions(&self, position: TextPosition) -> Result<Vec<LineCaretPosition>, Error> {
+    pub fn caret_positions(
+        &self,
+        position: TextPosition,
+    ) -> Result<Vec<LineCaretPosition>, FontError> {
         let offset = position.byte_offset();
         let (index, line) = self
             .lines
             .iter()
             .enumerate()
             .find(|(_, line)| offset >= line.content.start && offset <= line.content.end)
-            .ok_or_else(|| {
-                Error::new(
-                    ErrorKind::InvalidInput,
-                    "not an available line-content boundary",
-                )
-            })?;
+            .ok_or_else(|| FontError::invalid_input("not an available line-content boundary"))?;
         let local = TextPosition::new(offset - line.content.start, position.affinity());
         line.carets
             .caret_positions(local)?
@@ -243,10 +240,9 @@ impl HardLineLayout {
     /// caret on that line. Outside points clamp; exact baseline ties choose the
     /// earlier logical line. This is not ink containment or line-box hit testing.
     /// Both coordinates must be finite. Inline tie/affinity rules match CaretLayout.
-    pub fn hit_test(&self, x: f32, y: f32) -> Result<LineCaretPosition, Error> {
+    pub fn hit_test(&self, x: f32, y: f32) -> Result<LineCaretPosition, FontError> {
         if !x.is_finite() || !y.is_finite() {
-            return Err(Error::new(
-                ErrorKind::InvalidInput,
+            return Err(FontError::invalid_input(
                 "hit-test coordinates must be finite",
             ));
         }
@@ -268,15 +264,16 @@ impl HardLineLayout {
         self.global_caret(best_index, local)
     }
 
-    fn global_caret(&self, index: usize, caret: CaretPosition) -> Result<LineCaretPosition, Error> {
+    fn global_caret(
+        &self,
+        index: usize,
+        caret: CaretPosition,
+    ) -> Result<LineCaretPosition, FontError> {
         let line = &self.lines[index];
         let x = caret.x() + line.origin_x;
         let y = caret.y() + line.origin_y;
         if !x.is_finite() || !y.is_finite() {
-            return Err(Error::new(
-                ErrorKind::InvalidInput,
-                "translated caret overflow",
-            ));
+            return Err(FontError::invalid_input("translated caret overflow"));
         }
         Ok(LineCaretPosition::new(
             TextPosition::new(
