@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+## 0.1.0 - 2026-12-04
+
+First `0.1.0` stable release of `fontcore`, consolidating all `0.1.0-rc.1` and `0.1.0-rc.2` changes:
+
+- **Structured error contract (`FontError`)**, `#[non_exhaustive]` public enums, and removal of deprecated `0.0.x` aliases.
+- **O(1) `FontFile`/`FontFace` sharing** and bounded `FontFaceCache` (`CmapCache`, `GlyphCache`, `ShapeCache`).
+- **Selection, caret & IME geometry (`TextRect`)** across horizontal, wrapped, BiDi, vertical, and ruby/annotated layouts.
+- **Unicode 17.0.0 UAX #24 script segmentation**, `locl` coverage, **Southeast Asian** (`thai`, `lao `, `khmr`, `mym2`/`mymr`, `java`, `bali`, `tglg`/`hano`/`buhd`/`tagb`), and **South Asian Indic 10-script** (`dev2`/`deva`, `bng2`/`beng`, `gur2`/`guru`, `gjr2`/`gujr`, `ory2`/`orya`, `tml2`/`taml`, `tel2`/`telu`, `knd2`/`knda`, `mlm2`/`mlym`, `sinh`) shaping.
+- **Cross-library verification**: Verified against `paintcore` and `unified/` (18/18 visual & 50k real-font gate PASS).
+
 ## 0.1.0-rc.2 - 2026-12-04
 
 ### South Asian (Indic) Shaping
