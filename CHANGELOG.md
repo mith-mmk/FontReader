@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.1.0-rc.2 - 2026-12-04
+
 ### South Asian (Indic) Shaping
 
 - **Indic OpenType script & language-system mappings (`src/unicode/script.rs`)**: Added `dev2`/`deva`, `bng2`/`beng`, `gur2`/`guru`, `gjr2`/`gujr`, `ory2`/`orya`, `tml2`/`taml`, `tel2`/`telu`, `knd2`/`knda`, `mlm2`/`mlym`, and `sinh` script/language-system mappings (`HIN `, `MAR `, `NEP `, `SAN `, `BEN `, `ASM `, `PAN `, `GUJ `, `ORI `, `TAM `, `TEL `, `KAN `, `MAL `, `SNH `).
