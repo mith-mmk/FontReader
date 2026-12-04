@@ -92,6 +92,8 @@ impl UnicodeScript {
         match self {
             Self::Common | Self::Inherited | Self::Unknown => None,
             Self::Hiragana | Self::Katakana => Some(*b"kana"),
+            Self::Other([b'l', b'a', b'o', b'o']) => Some(*b"lao "),
+            Self::Other([b'm', b'y', b'm', b'r']) => Some(*b"mym2"),
             _ => Some(self.iso15924()),
         }
     }
@@ -102,6 +104,8 @@ impl UnicodeScript {
             Self::Common | Self::Inherited | Self::Unknown => Vec::new(),
             Self::Hiragana | Self::Katakana => vec![*b"kana"],
             Self::Bopomofo => vec![*b"bopo", *b"hani"],
+            Self::Other([b'l', b'a', b'o', b'o']) => vec![*b"lao "],
+            Self::Other([b'm', b'y', b'm', b'r']) => vec![*b"mym2", *b"mymr"],
             _ => vec![self.iso15924()],
         }
     }
@@ -351,6 +355,10 @@ pub(crate) fn locale_to_language_system_tags(locale: &str) -> Vec<u32> {
         "ko" | "kor" => push_unique_tag(&mut tags, *b"KOR "),
         "bo" | "bod" | "tib" => push_unique_tag(&mut tags, *b"TIB "),
         "dz" | "dzo" => push_unique_tag(&mut tags, *b"DZN "),
+        "th" | "tha" => push_unique_tag(&mut tags, *b"THA "),
+        "lo" | "lao" => push_unique_tag(&mut tags, *b"LAO "),
+        "km" | "khm" => push_unique_tag(&mut tags, *b"KHM "),
+        "my" | "mya" | "bur" => push_unique_tag(&mut tags, *b"BRM "),
         "el" | "ell" => push_unique_tag(&mut tags, *b"ELL "),
         "bg" | "bul" | "bgr" => push_unique_tag(&mut tags, *b"BGR "),
         "sr" | "srp" | "srb" => push_unique_tag(&mut tags, *b"SRB "),
@@ -383,6 +391,10 @@ pub(crate) fn locale_to_language_system_tags(locale: &str) -> Vec<u32> {
             "kor" => push_unique_tag(&mut tags, *b"KOR "),
             "bod" | "tib" => push_unique_tag(&mut tags, *b"TIB "),
             "dzo" | "dzn" => push_unique_tag(&mut tags, *b"DZN "),
+            "thai" | "tha" | "th" => push_unique_tag(&mut tags, *b"THA "),
+            "laoo" | "lao" | "lo" => push_unique_tag(&mut tags, *b"LAO "),
+            "khmr" | "khm" | "km" => push_unique_tag(&mut tags, *b"KHM "),
+            "mymr" | "mym2" | "mya" | "bur" | "brm" | "my" => push_unique_tag(&mut tags, *b"BRM "),
             "ell" | "grek" => push_unique_tag(&mut tags, *b"ELL "),
             "bgr" | "bul" | "bg" => push_unique_tag(&mut tags, *b"BGR "),
             "srb" | "srp" | "sr" => push_unique_tag(&mut tags, *b"SRB "),
@@ -445,6 +457,13 @@ pub(crate) fn locale_to_script_tags(locale: &str) -> Vec<u32> {
             }
             "hang" | "ko" | "kor" => push_unique_tag(&mut tags, *b"hang"),
             "tibt" | "bo" | "bod" | "tib" | "dz" | "dzo" => push_unique_tag(&mut tags, *b"tibt"),
+            "thai" | "th" | "tha" => push_unique_tag(&mut tags, *b"thai"),
+            "laoo" | "lo" | "lao" => push_unique_tag(&mut tags, *b"lao "),
+            "khmr" | "km" | "khm" => push_unique_tag(&mut tags, *b"khmr"),
+            "mym2" | "mymr" | "my" | "mya" | "bur" => {
+                push_unique_tag(&mut tags, *b"mym2");
+                push_unique_tag(&mut tags, *b"mymr");
+            }
             "grek" | "el" | "ell" => push_unique_tag(&mut tags, *b"grek"),
             "cyrl" | "bg" | "bul" | "bgr" | "sr" | "srp" | "srb" | "ru" | "rus" | "uk" | "ukr" => {
                 push_unique_tag(&mut tags, *b"cyrl")

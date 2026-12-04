@@ -9,6 +9,8 @@ mod latin;
 #[cfg(all(test, feature = "layout"))]
 mod mkmk_tests;
 #[cfg(feature = "layout")]
+mod sea;
+#[cfg(feature = "layout")]
 mod tibetan;
 
 use base64::{engine::general_purpose, Engine as _};
@@ -1838,6 +1840,18 @@ impl Font {
             if let Some(candidate) =
                 self.try_tibetan_stack_run(glyphs, locale, font_variant, orientation)
             {
+                output.extend(candidate.into_iter().map(ResolvedTextUnit::Glyph));
+                glyphs.clear();
+                return;
+            }
+            if let Some(candidate) = self.try_sea_run(
+                glyphs,
+                locale,
+                font_variant,
+                orientation,
+                custom_features,
+                variation_coords,
+            ) {
                 output.extend(candidate.into_iter().map(ResolvedTextUnit::Glyph));
                 glyphs.clear();
                 return;

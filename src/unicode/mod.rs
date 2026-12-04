@@ -5,6 +5,8 @@
 mod enclosing_mark_data;
 pub(crate) mod graphemes;
 #[cfg(feature = "layout")]
+pub(crate) mod indic;
+#[cfg(feature = "layout")]
 pub(crate) mod joining;
 pub mod script;
 pub use script::{

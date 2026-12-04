@@ -152,12 +152,12 @@
 - [ ] マラヤーラム文字（`mlym` / `mlm2`）
 - [ ] シンハラ文字（`sinh`）
 
-### 東南アジア系（未実装）
+### 東南アジア系（主要スクリプト対応済み / 一部未実装）
 
-- [ ] タイ語（`thai`）— 上下母音/声調配置・Sara Am (`U+0E33`) 分解・辞書ベース単語分割未実装
-- [ ] ラーオ語（`lao `）
-- [ ] クメール語（`khmr`）— Coeng 結合・`pref`/`blwf`/`abvf`/`pstf` 未実装
-- [ ] ミャンマー語（`mymr` / `mym2`）— Kinzi・Medial・USE 再配置未実装
+- [x] タイ語（`thai`）— `U+0E33` (Sara Am) 分解・声調再配置・OpenType GSUB/GPOS 対応（辞書ベース単語分割は将来課題）
+- [x] ラーオ語（`lao `）— `U+0EB3` (Sara Am) 分解・声調再配置・OpenType GSUB/GPOS 対応
+- [x] クメール語（`khmr`）— 二分割母音分解・Coeng Ro (`pref`) 再配置・`ccmp`/`pref`/`blwf`/`abvf`/`pstf`/`cfar` 及び Stage 2 適用対応
+- [x] ミャンマー語（`mymr` / `mym2`）— 音節分割・Kinzi (`rphf`)・`U+1031`/`U+103C` 再配置・Stage 1/2 適用対応
 - [ ] ジャワ文字（`java`）・バリ文字（`bali`）・フィリピン系文字（`tglg` 等）
 
 ### 東アジア・中央アジアの未対応 / 限定対応
