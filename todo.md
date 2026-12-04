@@ -139,26 +139,26 @@
 
 現行の `locale_to_script_tags` / `locale_to_language_system_tags`（`src/opentype/extentions/gsub.rs` 等）および `src/fontreader/` のスクリプト別整形実装を調査した結果、未実装または限定対応にとどまる言語・スクリプトは以下の通り。
 
-### 南アジア系（Indic / USE — 未実装）
+### 南アジア系（Indic — 対応済み）
 
-- [ ] デーヴァナーガリー（`deva` / `dev2`: ヒンディー語、マラーティー語、ネパール語、サンスクリット語）— 音節分割・`rphf`/`half`/`pstf`/`blwf` 再配置未実装
-- [ ] ベンガル語（`beng` / `bng2`）— 二分割母音・結合子音処理未実装
-- [ ] グルムキー文字（`guru` / `gur2`: パンジャーブ語）
-- [ ] グジャラーティー文字（`gujr` / `gjr2`）
-- [ ] オリヤー文字（`orya` / `ory2`）
-- [ ] タミル語（`taml` / `tml2`）
-- [ ] テルグ語（`telu` / `tel2`）
-- [ ] カンナダ語（`knda` / `knd2`）
-- [ ] マラヤーラム文字（`mlym` / `mlm2`）
-- [ ] シンハラ文字（`sinh`）
+- [x] デーヴァナーガリー（`deva` / `dev2`: ヒンディー語、マラーティー語、ネパール語、サンスクリット語）— 音節分割・`akhn`/`rphf`/`half`/`blwf`/`pstf`/`cjct`・Left matra 再配置対応
+- [x] ベンガル語（`beng` / `bng2`）— 2 分割母音分解・音節分割・結合子音/再配置対応
+- [x] グルムキー文字（`guru` / `gur2`: パンジャーブ語）— 音節分割・Left matra 再配置・Stage 1/2 対応
+- [x] グジャラーティー文字（`gujr` / `gjr2`）— 音節分割・`rphf`/`half`/`blwf` 再配置対応
+- [x] オリヤー文字（`orya` / `ory2`）— 2 分割母音分解・音節分割・再配置対応
+- [x] タミル語（`taml` / `tml2`）— 2 分割母音分解・音節分割・Left matra 再配置対応
+- [x] テルグ語（`telu` / `tel2`）— 2 分割母音分解・`blwf`/`pstf` 基底選択・再配置対応
+- [x] カンナダ語（`knda` / `knd2`）— 2/3 分割母音分解・`blwf`/`pstf` 基底選択・再配置対応
+- [x] マラヤーラム文字（`mlym` / `mlm2`）— 2 分割母音分解・`pref`/`blwf`/`pstf` 再配置対応
+- [x] シンハラ文字（`sinh`）— 2/3 分割母音分解・`Ra + Al-lakuna + ZWJ` (`rphf`) 再配置対応
 
-### 東南アジア系（主要スクリプト対応済み / 一部未実装）
+### 東南アジア系（対応済み）
 
 - [x] タイ語（`thai`）— `U+0E33` (Sara Am) 分解・声調再配置・OpenType GSUB/GPOS 対応（辞書ベース単語分割は将来課題）
 - [x] ラーオ語（`lao `）— `U+0EB3` (Sara Am) 分解・声調再配置・OpenType GSUB/GPOS 対応
 - [x] クメール語（`khmr`）— 二分割母音分解・Coeng Ro (`pref`) 再配置・`ccmp`/`pref`/`blwf`/`abvf`/`pstf`/`cfar` 及び Stage 2 適用対応
 - [x] ミャンマー語（`mymr` / `mym2`）— 音節分割・Kinzi (`rphf`)・`U+1031`/`U+103C` 再配置・Stage 1/2 適用対応
-- [ ] ジャワ文字（`java`）・バリ文字（`bali`）・フィリピン系文字（`tglg` 等）
+- [x] ジャワ文字（`java`）・バリ文字（`bali`）・フィリピン系文字（`tglg` / `hano` / `buhd` / `tagb`）— バリ文字 2 分割母音分解・Pangkon/Adeg-adeg 音節分割・`Left` 母音/Pasangan・Gantungan 再配置対応
 
 ### 東アジア・中央アジアの未対応 / 限定対応
 

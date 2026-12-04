@@ -2,11 +2,17 @@
 
 ## Unreleased
 
+### South Asian (Indic) Shaping
+
+- **Indic OpenType script & language-system mappings (`src/unicode/script.rs`)**: Added `dev2`/`deva`, `bng2`/`beng`, `gur2`/`guru`, `gjr2`/`gujr`, `ory2`/`orya`, `tml2`/`taml`, `tel2`/`telu`, `knd2`/`knda`, `mlm2`/`mlym`, and `sinh` script/language-system mappings (`HIN `, `MAR `, `NEP `, `SAN `, `BEN `, `ASM `, `PAN `, `GUJ `, `ORI `, `TAM `, `TEL `, `KAN `, `MAL `, `SNH `).
+- **South Asian syllabic shaping (`src/fontreader/indic.rs`)**: Added `Font::try_indic_run` supporting multi-part dependent vowel decomposition (Bengali, Oriya, Tamil, Telugu, Kannada, Malayalam, Sinhala), Indic syllable segmentation, `akhn`/`rphf`/`rkrf`/`half`/`pref`/`blwf`/`pstf`/`vatu`/`cjct` Stage 1 shaping, `Left` matra / `pref` / Reph reordering before `Bindu`/`Visarga`, and Stage 2 presentation features (`pres`/`abvs`/`blws`/`psts`/`haln`/`rlig`/`rclt`/`calt`/`clig`/`liga`).
+- **Synthetic regression tests**: Added `tests/indic_shaping.rs` covering all 10 South Asian scripts.
+
 ### Unicode 17.0.0 Indic Data & Southeast Asian Shaping
 
 - **Unicode 17.0.0 Indic UCD foundation**: Added `tools/generate_indic_data.py` (pinned to Unicode 17.0.0 `IndicSyllabicCategory.txt` and `IndicPositionalCategory.txt`, verified in CI), `IndicSyllabicCategory`, `IndicPositionalCategory`, `indic_syllabic_category`, and `indic_positional_category` (`src/unicode/indic.rs`, `src/unicode/indic_data.rs`).
-- **Southeast Asian script shaping (`src/fontreader/sea.rs`)**: Added `Font::try_sea_run` and OpenType script/language-system mappings (`lao `, `mym2`/`mymr`, `thai`, `khmr`) supporting Thai/Lao Sara Am (`U+0E33`/`U+0EB3`) decomposition and tone mark reordering, Khmer two-part vowel decomposition and Coeng Ro (`pref`) reordering with `ccmp`/`pref`/`blwf`/`abvf`/`pstf`/`cfar` + Stage 2 features, and Myanmar syllable segmentation with Kinzi (`rphf`), `U+1031` (`Left`), and `U+103C` (`pref`) reordering.
-- **Synthetic regression tests**: Added `tests/southeast_asian_shaping.rs` covering Thai/Lao Sara Am + tone reordering, Khmer two-part vowel + Coeng Ro/Kha shaping, and Myanmar Kinzi + `U+1031`/`U+103C` reordering.
+- **Southeast Asian script shaping (`src/fontreader/sea.rs`)**: Added `Font::try_sea_run` and OpenType script/language-system mappings (`lao `, `mym2`/`mymr`, `thai`, `khmr`, `java`, `bali`, `tglg`, `hano`, `buhd`, `tagb`) supporting Thai/Lao Sara Am (`U+0E33`/`U+0EB3`) decomposition and tone mark reordering, Khmer two-part vowel decomposition and Coeng Ro (`pref`) reordering with `ccmp`/`pref`/`blwf`/`abvf`/`pstf`/`cfar` + Stage 2 features, Myanmar syllable segmentation with Kinzi (`rphf`), `U+1031` (`Left`), and `U+103C` (`pref`) reordering, Javanese/Balinese syllable shaping (Balinese two-part vowel decomposition, Pangkon/Adeg-adeg conjuncts, `Left` matra/`pref` reordering), and Philippine abugida GSUB shaping.
+- **Synthetic regression tests**: Added `tests/southeast_asian_shaping.rs` covering Thai/Lao Sara Am + tone reordering, Khmer two-part vowel + Coeng Ro/Kha shaping, Myanmar Kinzi + `U+1031`/`U+103C` reordering, Javanese/Balinese Pasangan/Gantungan + `Left` vowel reordering, and Tagalog `abvs` shaping.
 
 ## 0.1.0-rc.1 - 2026-12-01
 

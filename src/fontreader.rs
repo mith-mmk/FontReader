@@ -3,6 +3,8 @@ mod composition;
 #[cfg(feature = "layout")]
 mod hangul;
 #[cfg(feature = "layout")]
+mod indic;
+#[cfg(feature = "layout")]
 mod kana;
 #[cfg(feature = "layout")]
 mod latin;
@@ -1845,6 +1847,18 @@ impl Font {
                 return;
             }
             if let Some(candidate) = self.try_sea_run(
+                glyphs,
+                locale,
+                font_variant,
+                orientation,
+                custom_features,
+                variation_coords,
+            ) {
+                output.extend(candidate.into_iter().map(ResolvedTextUnit::Glyph));
+                glyphs.clear();
+                return;
+            }
+            if let Some(candidate) = self.try_indic_run(
                 glyphs,
                 locale,
                 font_variant,

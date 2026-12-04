@@ -94,6 +94,15 @@ impl UnicodeScript {
             Self::Hiragana | Self::Katakana => Some(*b"kana"),
             Self::Other([b'l', b'a', b'o', b'o']) => Some(*b"lao "),
             Self::Other([b'm', b'y', b'm', b'r']) => Some(*b"mym2"),
+            Self::Other([b'd', b'e', b'v', b'a']) => Some(*b"dev2"),
+            Self::Other([b'b', b'e', b'n', b'g']) => Some(*b"bng2"),
+            Self::Other([b'g', b'u', b'r', b'u']) => Some(*b"gur2"),
+            Self::Other([b'g', b'u', b'j', b'r']) => Some(*b"gjr2"),
+            Self::Other([b'o', b'r', b'y', b'a']) => Some(*b"ory2"),
+            Self::Other([b't', b'a', b'm', b'l']) => Some(*b"tml2"),
+            Self::Other([b't', b'e', b'l', b'u']) => Some(*b"tel2"),
+            Self::Other([b'k', b'n', b'd', b'a']) => Some(*b"knd2"),
+            Self::Other([b'm', b'l', b'y', b'm']) => Some(*b"mlm2"),
             _ => Some(self.iso15924()),
         }
     }
@@ -106,6 +115,15 @@ impl UnicodeScript {
             Self::Bopomofo => vec![*b"bopo", *b"hani"],
             Self::Other([b'l', b'a', b'o', b'o']) => vec![*b"lao "],
             Self::Other([b'm', b'y', b'm', b'r']) => vec![*b"mym2", *b"mymr"],
+            Self::Other([b'd', b'e', b'v', b'a']) => vec![*b"dev2", *b"deva"],
+            Self::Other([b'b', b'e', b'n', b'g']) => vec![*b"bng2", *b"beng"],
+            Self::Other([b'g', b'u', b'r', b'u']) => vec![*b"gur2", *b"guru"],
+            Self::Other([b'g', b'u', b'j', b'r']) => vec![*b"gjr2", *b"gujr"],
+            Self::Other([b'o', b'r', b'y', b'a']) => vec![*b"ory2", *b"orya"],
+            Self::Other([b't', b'a', b'm', b'l']) => vec![*b"tml2", *b"taml"],
+            Self::Other([b't', b'e', b'l', b'u']) => vec![*b"tel2", *b"telu"],
+            Self::Other([b'k', b'n', b'd', b'a']) => vec![*b"knd2", *b"knda"],
+            Self::Other([b'm', b'l', b'y', b'm']) => vec![*b"mlm2", *b"mlym"],
             _ => vec![self.iso15924()],
         }
     }
@@ -359,6 +377,23 @@ pub(crate) fn locale_to_language_system_tags(locale: &str) -> Vec<u32> {
         "lo" | "lao" => push_unique_tag(&mut tags, *b"LAO "),
         "km" | "khm" => push_unique_tag(&mut tags, *b"KHM "),
         "my" | "mya" | "bur" => push_unique_tag(&mut tags, *b"BRM "),
+        "jv" | "jav" => push_unique_tag(&mut tags, *b"JAV "),
+        "ban" => push_unique_tag(&mut tags, *b"BAN "),
+        "tl" | "tgl" | "fil" => push_unique_tag(&mut tags, *b"TGL "),
+        "hi" | "hin" => push_unique_tag(&mut tags, *b"HIN "),
+        "mr" | "mar" => push_unique_tag(&mut tags, *b"MAR "),
+        "ne" | "nep" => push_unique_tag(&mut tags, *b"NEP "),
+        "sa" | "san" => push_unique_tag(&mut tags, *b"SAN "),
+        "bn" | "ben" => push_unique_tag(&mut tags, *b"BEN "),
+        "as" | "asm" => push_unique_tag(&mut tags, *b"ASM "),
+        "pa" | "pan" => push_unique_tag(&mut tags, *b"PAN "),
+        "gu" | "guj" => push_unique_tag(&mut tags, *b"GUJ "),
+        "or" | "ori" => push_unique_tag(&mut tags, *b"ORI "),
+        "ta" | "tam" => push_unique_tag(&mut tags, *b"TAM "),
+        "te" | "tel" => push_unique_tag(&mut tags, *b"TEL "),
+        "kn" | "kan" => push_unique_tag(&mut tags, *b"KAN "),
+        "ml" | "mal" => push_unique_tag(&mut tags, *b"MAL "),
+        "si" | "sin" => push_unique_tag(&mut tags, *b"SNH "),
         "el" | "ell" => push_unique_tag(&mut tags, *b"ELL "),
         "bg" | "bul" | "bgr" => push_unique_tag(&mut tags, *b"BGR "),
         "sr" | "srp" | "srb" => push_unique_tag(&mut tags, *b"SRB "),
@@ -395,6 +430,23 @@ pub(crate) fn locale_to_language_system_tags(locale: &str) -> Vec<u32> {
             "laoo" | "lao" | "lo" => push_unique_tag(&mut tags, *b"LAO "),
             "khmr" | "khm" | "km" => push_unique_tag(&mut tags, *b"KHM "),
             "mymr" | "mym2" | "mya" | "bur" | "brm" | "my" => push_unique_tag(&mut tags, *b"BRM "),
+            "java" | "jav" | "jv" => push_unique_tag(&mut tags, *b"JAV "),
+            "bali" | "ban" => push_unique_tag(&mut tags, *b"BAN "),
+            "tglg" | "tgl" | "tl" | "fil" => push_unique_tag(&mut tags, *b"TGL "),
+            "hin" | "hi" => push_unique_tag(&mut tags, *b"HIN "),
+            "mar" | "mr" => push_unique_tag(&mut tags, *b"MAR "),
+            "nep" | "ne" => push_unique_tag(&mut tags, *b"NEP "),
+            "san" | "sa" => push_unique_tag(&mut tags, *b"SAN "),
+            "ben" | "bn" => push_unique_tag(&mut tags, *b"BEN "),
+            "asm" | "as" => push_unique_tag(&mut tags, *b"ASM "),
+            "pan" | "pa" => push_unique_tag(&mut tags, *b"PAN "),
+            "guj" | "gu" => push_unique_tag(&mut tags, *b"GUJ "),
+            "ori" | "or" => push_unique_tag(&mut tags, *b"ORI "),
+            "tam" | "ta" => push_unique_tag(&mut tags, *b"TAM "),
+            "tel" | "te" => push_unique_tag(&mut tags, *b"TEL "),
+            "kan" | "kn" => push_unique_tag(&mut tags, *b"KAN "),
+            "mal" | "ml" => push_unique_tag(&mut tags, *b"MAL "),
+            "snh" | "sin" | "si" => push_unique_tag(&mut tags, *b"SNH "),
             "ell" | "grek" => push_unique_tag(&mut tags, *b"ELL "),
             "bgr" | "bul" | "bg" => push_unique_tag(&mut tags, *b"BGR "),
             "srb" | "srp" | "sr" => push_unique_tag(&mut tags, *b"SRB "),
@@ -464,6 +516,49 @@ pub(crate) fn locale_to_script_tags(locale: &str) -> Vec<u32> {
                 push_unique_tag(&mut tags, *b"mym2");
                 push_unique_tag(&mut tags, *b"mymr");
             }
+            "java" | "jv" | "jav" => push_unique_tag(&mut tags, *b"java"),
+            "bali" | "ban" => push_unique_tag(&mut tags, *b"bali"),
+            "tglg" | "tl" | "tgl" | "fil" => push_unique_tag(&mut tags, *b"tglg"),
+            "hano" => push_unique_tag(&mut tags, *b"hano"),
+            "buhd" => push_unique_tag(&mut tags, *b"buhd"),
+            "tagb" => push_unique_tag(&mut tags, *b"tagb"),
+            "deva" | "dev2" | "hi" | "hin" | "mr" | "mar" | "ne" | "nep" | "sa" | "san" => {
+                push_unique_tag(&mut tags, *b"dev2");
+                push_unique_tag(&mut tags, *b"deva");
+            }
+            "beng" | "bng2" | "bn" | "ben" | "as" | "asm" => {
+                push_unique_tag(&mut tags, *b"bng2");
+                push_unique_tag(&mut tags, *b"beng");
+            }
+            "guru" | "gur2" | "pa" | "pan" => {
+                push_unique_tag(&mut tags, *b"gur2");
+                push_unique_tag(&mut tags, *b"guru");
+            }
+            "gujr" | "gjr2" | "gu" | "guj" => {
+                push_unique_tag(&mut tags, *b"gjr2");
+                push_unique_tag(&mut tags, *b"gujr");
+            }
+            "orya" | "ory2" | "or" | "ori" => {
+                push_unique_tag(&mut tags, *b"ory2");
+                push_unique_tag(&mut tags, *b"orya");
+            }
+            "taml" | "tml2" | "ta" | "tam" => {
+                push_unique_tag(&mut tags, *b"tml2");
+                push_unique_tag(&mut tags, *b"taml");
+            }
+            "telu" | "tel2" | "te" | "tel" => {
+                push_unique_tag(&mut tags, *b"tel2");
+                push_unique_tag(&mut tags, *b"telu");
+            }
+            "knda" | "knd2" | "kn" | "kan" => {
+                push_unique_tag(&mut tags, *b"knd2");
+                push_unique_tag(&mut tags, *b"knda");
+            }
+            "mlym" | "mlm2" | "ml" | "mal" => {
+                push_unique_tag(&mut tags, *b"mlm2");
+                push_unique_tag(&mut tags, *b"mlym");
+            }
+            "sinh" | "si" | "sin" | "snh" => push_unique_tag(&mut tags, *b"sinh"),
             "grek" | "el" | "ell" => push_unique_tag(&mut tags, *b"grek"),
             "cyrl" | "bg" | "bul" | "bgr" | "sr" | "srp" | "srb" | "ru" | "rus" | "uk" | "ukr" => {
                 push_unique_tag(&mut tags, *b"cyrl")
