@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+### Unicode 17.0.0 Indic Data & Southeast Asian Shaping
+
+- **Unicode 17.0.0 Indic UCD foundation**: Added `tools/generate_indic_data.py` (pinned to Unicode 17.0.0 `IndicSyllabicCategory.txt` and `IndicPositionalCategory.txt`, verified in CI), `IndicSyllabicCategory`, `IndicPositionalCategory`, `indic_syllabic_category`, and `indic_positional_category` (`src/unicode/indic.rs`, `src/unicode/indic_data.rs`).
+- **Southeast Asian script shaping (`src/fontreader/sea.rs`)**: Added `Font::try_sea_run` and OpenType script/language-system mappings (`lao `, `mym2`/`mymr`, `thai`, `khmr`) supporting Thai/Lao Sara Am (`U+0E33`/`U+0EB3`) decomposition and tone mark reordering, Khmer two-part vowel decomposition and Coeng Ro (`pref`) reordering with `ccmp`/`pref`/`blwf`/`abvf`/`pstf`/`cfar` + Stage 2 features, and Myanmar syllable segmentation with Kinzi (`rphf`), `U+1031` (`Left`), and `U+103C` (`pref`) reordering.
+- **Synthetic regression tests**: Added `tests/southeast_asian_shaping.rs` covering Thai/Lao Sara Am + tone reordering, Khmer two-part vowel + Coeng Ro/Kha shaping, and Myanmar Kinzi + `U+1031`/`U+103C` reordering.
+
 ## 0.1.0-rc.1 - 2026-12-01
 
 ### Unicode UAX #24 Script Segmentation & Locale Expansion (0.1.0-M4)
