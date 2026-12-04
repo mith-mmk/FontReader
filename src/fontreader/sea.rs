@@ -148,7 +148,7 @@ impl Font {
         Some(out)
     }
 
-    fn to_gsub_glyphs(&self, glyphs: &[ResolvedGlyph]) -> Vec<GsubGlyph> {
+    pub(super) fn to_gsub_glyphs(&self, glyphs: &[ResolvedGlyph]) -> Vec<GsubGlyph> {
         glyphs
             .iter()
             .enumerate()
@@ -164,7 +164,7 @@ impl Font {
             .collect()
     }
 
-    fn resolve_cmap_glyph(&self, ch: char) -> Option<usize> {
+    pub(super) fn resolve_cmap_glyph(&self, ch: char) -> Option<usize> {
         let cmap = self.current_cmap().ok()?;
         let gid = cmap.get_glyph_position(ch as u32) as usize;
         if gid != 0 {

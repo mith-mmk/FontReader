@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+### South Asian (Indic) Shaping
+
+- **Indic OpenType script & language-system mappings (`src/unicode/script.rs`)**: Added `dev2`/`deva`, `bng2`/`beng`, `gur2`/`guru`, `gjr2`/`gujr`, `ory2`/`orya`, `tml2`/`taml`, `tel2`/`telu`, `knd2`/`knda`, `mlm2`/`mlym`, and `sinh` script/language-system mappings (`HIN `, `MAR `, `NEP `, `SAN `, `BEN `, `ASM `, `PAN `, `GUJ `, `ORI `, `TAM `, `TEL `, `KAN `, `MAL `, `SNH `).
+- **South Asian syllabic shaping (`src/fontreader/indic.rs`)**: Added `Font::try_indic_run` supporting multi-part dependent vowel decomposition (Bengali, Oriya, Tamil, Telugu, Kannada, Malayalam, Sinhala), Indic syllable segmentation, `akhn`/`rphf`/`rkrf`/`half`/`pref`/`blwf`/`pstf`/`vatu`/`cjct` Stage 1 shaping, `Left` matra / `pref` / Reph reordering before `Bindu`/`Visarga`, and Stage 2 presentation features (`pres`/`abvs`/`blws`/`psts`/`haln`/`rlig`/`rclt`/`calt`/`clig`/`liga`).
+- **Synthetic regression tests**: Added `tests/indic_shaping.rs` covering all 10 South Asian scripts.
+
 ### Unicode 17.0.0 Indic Data & Southeast Asian Shaping
 
 - **Unicode 17.0.0 Indic UCD foundation**: Added `tools/generate_indic_data.py` (pinned to Unicode 17.0.0 `IndicSyllabicCategory.txt` and `IndicPositionalCategory.txt`, verified in CI), `IndicSyllabicCategory`, `IndicPositionalCategory`, `indic_syllabic_category`, and `indic_positional_category` (`src/unicode/indic.rs`, `src/unicode/indic_data.rs`).
