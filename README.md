@@ -11,11 +11,7 @@ For opt-in single-face, single-line mixed vertical LTR outlines, use
 [recipe](doc/api-recipes.md#mixed-vertical-ltr-shaping-measurement-and-svg) and
 [restricted scope](doc/feature-status.md#opt-in-mixed-vertical-ltr-outlines).
 
-Version 0.0.20 adds bounded GDEF ligature carets and self-contained OpenType SVG
-glyph extraction. Raw SVG consumers can obtain explicit placement and scale from
-`FontEngine::shape_with_svg_context`. See [caret scope](doc/gdef-carets/remaining-scope.md)
-and [the SVG renderer contract](doc/svg-extraction/README.md).
-Cargo requirements for 0.0.19 do not select 0.0.20; update explicitly.
+Version **0.1.0** provides a structured `FontError` API, O(1) `FontFile`/`FontFace` sharing with bounded shaping/glyph caches, caret/selection/IME geometry (`TextRect`), Japanese kinsoku & vertical ruby/bouten layout (`VerticalWrappedLayout`, `AnnotatedLineLayout`), COLR v1 / CFF2 / OpenType SVG support, UAX #24 mixed-script segmentation, and South/Southeast Asian syllabic shaping alongside Latin, CJK, Arabic, Hebrew, Syriac, Ethiopic, and Tibetan. See [CHANGELOG.md](CHANGELOG.md) and [doc/feature-status.md](doc/feature-status.md) for details.
 
 ## What To Use First
 
@@ -79,21 +75,21 @@ The minimum supported Rust version (MSRV) is **1.91**, aligned with WML2.
 
 ```toml
 [dependencies]
-fontcore = "0.0.20"
+fontcore = "0.1.0"
 ```
 
 If you need the low-level parser API:
 
 ```toml
 [dependencies]
-fontcore = { version = "0.0.20", features = ["raw"] }
+fontcore = { version = "0.1.0", features = ["raw"] }
 ```
 
 If you also want provisional SVG emoji font support:
 
 ```toml
 [dependencies]
-fontcore = { version = "0.0.20", features = ["svg-fonts"] }
+fontcore = { version = "0.1.0", features = ["svg-fonts"] }
 ```
 
 ## Quick Start

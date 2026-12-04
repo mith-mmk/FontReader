@@ -11,10 +11,7 @@ English: [README.md](README.md)
 [使用例](doc/api-recipes.ja.md#混在縦書き-ltr-のシェーピング計測svg)と
 [対応範囲](doc/feature-status.ja.md#明示的な混在縦書き-ltr-アウトライン)を参照してください。
 
-0.0.20 は限定された GDEF 合字 caret と、自己完結する OpenType SVG グリフの抽出に対応します。
-raw SVG の描画に必要な配置とスケールは `FontEngine::shape_with_svg_context` で取得できます。
-[GDEF の対応範囲](doc/gdef-carets/remaining-scope.md)と [SVG の描画仕様](doc/svg-extraction/README.md)を参照してください。
-Cargo の 0.0.19 指定では 0.0.20 を選択しないため、依存版を明示更新してください。
+**0.1.0** では、構造化エラー型 `FontError`、`FontFile`/`FontFace` の O(1) 共有と境界付きキャッシュ、選択範囲・キャレット・IME 候補窓向け矩形 API（`TextRect`）、日本語禁則・縦書き多段・ルビ／傍点レイアウト（`VerticalWrappedLayout`, `AnnotatedLineLayout`）、COLR v1 / CFF2 / OpenType SVG、UAX #24 スクリプト分割、南アジア系 Indic 10 スクリプトおよび東南アジア系スクリプト整形に対応しています。詳細は [CHANGELOG.md](CHANGELOG.md) および [doc/feature-status.ja.md](doc/feature-status.ja.md) を参照してください。
 
 ## 最初に使うAPI
 
@@ -77,21 +74,21 @@ default feature には `layout` と `cff` が含まれます。
 
 ```toml
 [dependencies]
-fontcore = "0.0.20"
+fontcore = "0.1.0"
 ```
 
 低レイヤ parser API も必要な場合:
 
 ```toml
 [dependencies]
-fontcore = { version = "0.0.20", features = ["raw"] }
+fontcore = { version = "0.1.0", features = ["raw"] }
 ```
 
 SVG emoji font の暫定サポートも使う場合:
 
 ```toml
 [dependencies]
-fontcore = { version = "0.0.20", features = ["svg-fonts"] }
+fontcore = { version = "0.1.0", features = ["svg-fonts"] }
 ```
 
 ## 最小サンプル
