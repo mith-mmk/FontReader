@@ -428,3 +428,91 @@ fn philippine_tagalog_kudlit_abvs_shaping() {
     let run = engine.shape("\u{1703}\u{1712}").unwrap();
     assert_glyph_ids_via_advance(&run.glyphs, &[3]);
 }
+
+#[test]
+fn blwf_shrink_followed_by_pref_reordering() {
+    let chars = [
+        // Khmer: Ka (1), Coeng (2), Kha (3), Ro (4) -> blwf(Coeng+Kha)=11, pref(Coeng+Ro)=12
+        ('\u{1780}', 1),
+        ('\u{17D2}', 2),
+        ('\u{1781}', 3),
+        ('\u{179A}', 4),
+        // Javanese: Ka (5), Pangkon (6), Na (7), Cakra (8) -> blwf(Pangkon+Na)=13, pref(Cakra)=14
+        ('\u{A98F}', 5),
+        ('\u{A9C0}', 6),
+        ('\u{A9A4}', 7),
+        ('\u{A9BF}', 8),
+    ];
+    let rules = [
+        GsubRule::Ligature {
+            script: *b"khmr",
+            feature: *b"blwf",
+            components: vec![2, 3],
+            to: 11,
+        },
+        GsubRule::Ligature {
+            script: *b"khmr",
+            feature: *b"pref",
+            components: vec![2, 4],
+            to: 12,
+        },
+        GsubRule::Ligature {
+            script: *b"java",
+            feature: *b"blwf",
+            components: vec![6, 7],
+            to: 13,
+        },
+        GsubRule::Single {
+            script: *b"java",
+            feature: *b"pref",
+            from: 8,
+            to: 14,
+        },
+    ];
+    let bytes = build_sea_font(&chars, &rules, 16);
+    let face = load_font_from_buffer(&bytes).unwrap();
+    let engine = FontEngine::new(&face).with_font_size(20.0);
+
+    // Khmer: blwf shrinks Coeng+Kha before pref Coeng+Ro is reordered to front
+    let khmer_run = engine
+        .shape("\u{1780}\u{17D2}\u{1781}\u{17D2}\u{179A}")
+        .unwrap();
+    assert_glyph_ids_via_advance(&khmer_run.glyphs, &[12, 1, 11]);
+
+    // Javanese: blwf shrinks Pangkon+Na before pref Cakra is reordered to front
+    let java_run = engine.shape("\u{A98F}\u{A9C0}\u{A9A4}\u{A9BF}").unwrap();
+    assert_glyph_ids_via_advance(&java_run.glyphs, &[14, 5, 13]);
+}
+
+#[test]
+fn multi_script_font_selects_lao_without_locale() {
+    let chars = [
+        ('\u{0E01}', 1), // Thai Ko Kai
+        ('\u{0E81}', 2), // Lao Ko
+        ('\u{0EC8}', 3), // Lao Mai Ek
+        ('\u{0EB3}', 4), // Lao Am
+        ('\u{0ECD}', 5), // Lao Nikhahit
+        ('\u{0EB2}', 6), // Lao Aa
+    ];
+    let rules = [
+        GsubRule::Single {
+            script: *b"thai",
+            feature: *b"ccmp",
+            from: 1,
+            to: 10,
+        },
+        GsubRule::Single {
+            script: *b"lao ",
+            feature: *b"ccmp",
+            from: 5,
+            to: 11,
+        },
+    ];
+    let bytes = build_sea_font(&chars, &rules, 12);
+    let face = load_font_from_buffer(&bytes).unwrap();
+    let engine = FontEngine::new(&face).with_font_size(20.0);
+
+    // Without specifying locale, Lao run must select `lao ` script and apply ccmp to Nikhahit
+    let lao_run = engine.shape("\u{0E81}\u{0EC8}\u{0EB3}").unwrap();
+    assert_glyph_ids_via_advance(&lao_run.glyphs, &[2, 11, 3, 6]);
+}

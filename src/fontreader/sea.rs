@@ -1,5 +1,6 @@
 //! Southeast Asian script shaping: Thai (`thai`), Lao (`lao `), Khmer (`khmr`),
-//! and Myanmar (`mym2` / `mymr`).
+//! Myanmar (`mym2` / `mymr`), Javanese (`java`), Balinese (`bali`), and Philippine
+//! scripts (`tglg`, `hano`, `buhd`, `tagb`).
 
 use super::{Font, ResolvedGlyph, TextRunMode};
 use crate::commands::{resolve_feature_tags, FontFeatureSetting, FontVariant};
@@ -318,39 +319,14 @@ impl Font {
             return;
         };
         let syllable_ranges = Self::split_syllables(expanded);
-        let mut stage1_tags = vec![*b"ccmp", *b"pref", *b"blwf", *b"abvf", *b"pstf", *b"cfar"];
+        let mut stage1_tags = vec![*b"ccmp", *b"blwf", *b"abvf", *b"pstf", *b"cfar"];
         stage1_tags.extend_from_slice(font_variant.gsub_feature_tags());
         let stage1 = resolve_feature_tags(&stage1_tags, custom_features, false);
+        let pref_tags = resolve_feature_tags(&[*b"pref"], custom_features, false);
 
         let mut reordered = Vec::with_capacity(gsub_glyphs.len());
         for range in syllable_ranges {
             let mut syl = gsub_glyphs[range].to_vec();
-
-            // Apply `pref` separately on Coeng Ro (`U+17D2 + U+179A`) to detect pre-base medial.
-            let mut pref_positions = Vec::new();
-            let mut i = 0;
-            while i + 1 < syl.len() {
-                if expanded[syl[i].source_index].shaping_ch == '\u{17D2}'
-                    && expanded[syl[i + 1].source_index].shaping_ch == '\u{179A}'
-                {
-                    let mut pair = vec![syl[i], syl[i + 1]];
-                    let pref_tag = resolve_feature_tags(&[*b"pref"], custom_features, false);
-                    gsub.apply_feature_glyphs_with_options(
-                        &mut pair,
-                        locale,
-                        &pref_tag,
-                        orientation_tag,
-                        self.current_gdef(),
-                        variation_coords,
-                    );
-                    if pair.len() == 1 && pair[0].substituted {
-                        syl.splice(i..i + 2, pair);
-                        pref_positions.push(i);
-                        continue;
-                    }
-                }
-                i += 1;
-            }
 
             gsub.apply_feature_glyphs_with_options(
                 &mut syl,
@@ -361,12 +337,26 @@ impl Font {
                 variation_coords,
             );
 
+            for g in &mut syl {
+                g.substituted = false;
+            }
+            if !pref_tags.is_empty() {
+                gsub.apply_feature_glyphs_with_options(
+                    &mut syl,
+                    locale,
+                    &pref_tags,
+                    orientation_tag,
+                    self.current_gdef(),
+                    variation_coords,
+                );
+            }
+
             // Reorder pre-base Left/VisualOrderLeft vowels to the start of the syllable,
             // followed by `pref` Coeng Ro if present.
             let mut left_vowels = Vec::new();
             let mut pref_medials = Vec::new();
             let mut rest = Vec::new();
-            for (idx, g) in syl.into_iter().enumerate() {
+            for g in syl {
                 let ch = expanded[g.source_index].shaping_ch;
                 let pos = indic_positional_category(ch);
                 if matches!(
@@ -374,7 +364,7 @@ impl Font {
                     IndicPositionalCategory::Left | IndicPositionalCategory::VisualOrderLeft
                 ) {
                     left_vowels.push(g);
-                } else if pref_positions.contains(&idx) {
+                } else if g.substituted {
                     pref_medials.push(g);
                 } else {
                     rest.push(g);
@@ -385,8 +375,7 @@ impl Font {
             reordered.extend(rest);
         }
 
-        for (idx, g) in reordered.iter_mut().enumerate() {
-            let _ = idx;
+        for g in &mut reordered {
             g.substituted = false;
         }
         let stage2 = resolve_feature_tags(
@@ -581,20 +570,9 @@ impl Font {
             return;
         };
 
-        let mut syllable_ranges = Vec::new();
-        let mut start = 0;
-        for i in 1..expanded.len() {
-            let prev = Some(expanded[i - 1].shaping_ch);
-            if is_syllable_starter(expanded[i].shaping_ch, prev) {
-                syllable_ranges.push(start..i);
-                start = i;
-            }
-        }
-        if start < expanded.len() {
-            syllable_ranges.push(start..expanded.len());
-        }
+        let syllable_ranges = Self::split_syllables(expanded);
 
-        let mut stage1_tags = vec![*b"ccmp", *b"nukt", *b"pref", *b"blwf", *b"pstf", *b"cjct"];
+        let mut stage1_tags = vec![*b"ccmp", *b"nukt", *b"blwf", *b"pstf", *b"cjct"];
         stage1_tags.extend_from_slice(font_variant.gsub_feature_tags());
         let stage1 = resolve_feature_tags(&stage1_tags, custom_features, false);
         let pref_tags = resolve_feature_tags(&[*b"pref"], custom_features, false);
@@ -602,28 +580,6 @@ impl Font {
         let mut reordered = Vec::with_capacity(gsub_glyphs.len());
         for range in syllable_ranges {
             let mut syl = gsub_glyphs[range].to_vec();
-
-            // Detect pref substitutions (e.g., Balinese/Javanese pre-base medials).
-            let mut pref_indices = Vec::new();
-            if !pref_tags.is_empty() {
-                let before: Vec<usize> = syl.iter().map(|g| g.glyph_id).collect();
-                let mut probe = syl.clone();
-                gsub.apply_feature_glyphs_with_options(
-                    &mut probe,
-                    locale,
-                    &pref_tags,
-                    orientation_tag,
-                    self.current_gdef(),
-                    variation_coords,
-                );
-                if probe.len() == syl.len() {
-                    for (idx, (a, &b)) in probe.iter().zip(before.iter()).enumerate() {
-                        if a.substituted && a.glyph_id != b {
-                            pref_indices.push(idx);
-                        }
-                    }
-                }
-            }
 
             gsub.apply_feature_glyphs_with_options(
                 &mut syl,
@@ -634,18 +590,32 @@ impl Font {
                 variation_coords,
             );
 
+            for g in &mut syl {
+                g.substituted = false;
+            }
+            if !pref_tags.is_empty() {
+                gsub.apply_feature_glyphs_with_options(
+                    &mut syl,
+                    locale,
+                    &pref_tags,
+                    orientation_tag,
+                    self.current_gdef(),
+                    variation_coords,
+                );
+            }
+
             let mut left_vowels = Vec::new();
             let mut pref_medials = Vec::new();
             let mut middle = Vec::new();
             let mut modifiers = Vec::new();
-            for (idx, g) in syl.into_iter().enumerate() {
+            for g in syl {
                 let ch = expanded[g.source_index].shaping_ch;
                 if matches!(
                     indic_positional_category(ch),
                     IndicPositionalCategory::Left | IndicPositionalCategory::VisualOrderLeft
                 ) {
                     left_vowels.push(g);
-                } else if pref_indices.contains(&idx) {
+                } else if g.substituted {
                     pref_medials.push(g);
                 } else if matches!(
                     indic_syllabic_category(ch),

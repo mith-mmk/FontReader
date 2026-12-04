@@ -424,3 +424,36 @@ fn gujarati_telugu_kannada_malayalam_sinhala_shaping() {
         &[17, 16, 22, 24],
     );
 }
+
+#[test]
+fn devanagari_ccmp_nukt_and_rphf_in_same_syllable() {
+    let chars = [
+        ('\u{0930}', 1), // Ra
+        ('\u{094D}', 2), // Virama
+        ('\u{0915}', 3), // Ka
+        ('\u{093C}', 4), // Nukta
+    ];
+    let rules = [
+        GsubRule::Ligature {
+            script: *b"dev2",
+            feature: *b"nukt",
+            components: vec![3, 4],
+            to: 5, // Qa
+        },
+        GsubRule::Ligature {
+            script: *b"dev2",
+            feature: *b"rphf",
+            components: vec![1, 2],
+            to: 6, // Reph
+        },
+    ];
+    let font = build_indic_font(&chars, &rules, 8);
+
+    // Ra + Virama + Ka + Nukta -> nukt(Ka+Nukta=Qa(5)), rphf(Ra+Virama=Reph(6)) -> [Qa(5), Reph(6)]
+    assert_shaped_gids(
+        &font,
+        "\u{0930}\u{094D}\u{0915}\u{093C}",
+        Some("hi"),
+        &[5, 6],
+    );
+}
