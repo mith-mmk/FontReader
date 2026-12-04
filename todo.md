@@ -110,8 +110,8 @@
 ### 0.1-M5: `fontcore 0.1.0-rc.1` リリース ＆ `paintcore` / `unified/` / `noveleditor` 実機検証
 
 - [x] `fontcore 0.1.0-rc.1` をリリース（タグ `v0.1.0-rc.1`）し、`todo.md` / `doc/implementation-status.md` / `CHANGELOG.md` を同期する
-- [ ] `paintcore` 側を `fontcore 0.1.0-rc.1`（`FontError`, COLR v1 グラデーション/クリップ, `AnnotatedLineLayout` 描画）へ追従する
-- [ ] `unified/` 視覚スイートに `0.0.23`〜`0.1.0` 新機能ケース（COLR v1・ルビ・禁則・選択矩形等）を追加して全件 PASS を確認する
+- [x] `paintcore` 側を `fontcore 0.1.0-rc.1`（`FontError`, COLR v1 グラデーション/クリップ, `AnnotatedLineLayout` 描画）へ追従する（`mith-mmk/wasm-paint#16`）
+- [x] `unified/` 視覚スイートに `0.0.23`〜`0.1.0` 新機能ケース（COLR v1・ルビ・禁則・選択矩形等）を追加して全件 PASS を確認する（16/16 PASS、5 万字実フォント 403ms）
 - [ ] `noveleditor`（GPUI Phase 0）で IME `bounds_for_range`・縦書き閲覧・5 万字性能の実機ゲートを検証する
 
 ### 0.1-M6: RC フィードバック反映 → `fontcore 0.1.0` 正式リリース
@@ -163,14 +163,14 @@
 ### 東アジア・中央アジアの未対応 / 限定対応
 
 - [ ] モンゴル文字（`mong`）— 縦書き専用接続・FVS1–3 / MVS 異体字選択・joining 未実装
-- [ ] 中国語ロケール変種マッピング（`ZHS` / `ZHT` / `ZHH`）および注音符号（`bopo`）
-- [ ] アイヌ語仮名（`U+31F0–31FF`、セ+309A 等小書き仮名+半濁点の専用配置・`locl` 連携未対応）
-- [ ] チベット語（`tibt`）— 現在は限定プランのみ。汎用スクリプト分割・複合母音（`U+0F73`/`U+0F81` 等）・`bo`/`dz` ロケール自動マッピング未対応
+- [x] 中国語ロケール変種マッピング（`ZHS` / `ZHT` / `ZHH`）および注音符号（`bopo`）（0.1-M4 対応済み）
+- [x] アイヌ語仮名（`U+31F0–31FF`・小書き仮名+半濁点の UAX #24 同一ラン保持・`kana`/`JAN ` `locl` 回帰）（0.1-M4 対応済み）
+- [x] チベット語（`tibt`）— UAX #24 汎用スクリプト分割・`bo`/`dz` ロケール自動マッピング（0.1-M4 対応済み。複合母音 `U+0F73`/`U+0F81` 等の拡張は将来課題）
 
 ### 欧州・コーカサス・アフリカ・その他
 
-- [ ] **0.1.0 スコープ**: ギリシャ語（`grek`）・キリル文字（`cyrl`: `BGR`/`SRB` 等の `locl` マッピングおよびスクリプトタグ自動対応）
-- [ ] **0.1.0 スコープ**: アルメニア語（`armn`）・ジョージア語（`geor`: `mtvr` 等含む）・エチオピア文字（`ethi`）・ヘブライ文字（`hebr`）・シリア文字（`syrc`）の UAX #24 汎用スクリプト分割
+- [x] **0.1.0 スコープ**: ギリシャ語（`grek`）・キリル文字（`cyrl`: `BGR`/`SRB` 等の `locl` マッピングおよびスクリプトタグ自動対応）（0.1-M4 対応済み）
+- [x] **0.1.0 スコープ**: アルメニア語（`armn`）・ジョージア語（`geor`）・エチオピア文字（`ethi`）・ヘブライ文字（`hebr`）・シリア文字（`syrc`）の UAX #24 汎用スクリプト分割（0.1-M4 対応済み）
 - [ ] **0.2.0+ へ繰越**: ンコ文字（`nko `）・アドラム文字（`adlm`）・ターナ文字（`thaa`）、チェロキー文字（`cher`）・カナダ先住民音節文字（`cans`）
 
 ## 検証コマンド
@@ -200,7 +200,8 @@ cargo check --target wasm32-unknown-unknown --all-features
 cargo doc --all-features --no-deps
 ```
 
-直近の検証結果（2026-11-28 / `fontcore 0.0.22` `b02da19` 時点）:
+直近の検証結果（2026-12-01 / `fontcore 0.1.0-rc.1` `facf108` 時点）:
 
-- `cargo test --all-features --lib`（サンドボックス / オフライン環境）: 380 テスト中 375 passed、4 ignored、1 failed（`test::tests::fontload_from_net_works` がオフライン環境のソケット拒否 os error 10013 により失敗）
-- 統合テスト（`tests/*.rs`）: 52 ファイル配置済み（今回未実行）
+- `cargo test --all-features` / `--no-default-features`（オフライン環境、`fontload_from_net_works` 除く）: 全ユニット・統合テスト・doc-tests PASS
+- `cargo fmt --all -- --check` / `cargo clippy --all-targets --all-features -- -D warnings` / `examples` / `wasm32` / `doc` / `generate_scripts.py --check`: PASS
+- `unified/` 視覚・実フォントスイート（`paintcore` 追従 PR #16 含む）: 16/16 PASS（`NotoSerifJP-Regular.otf` 5 万字 403ms）
