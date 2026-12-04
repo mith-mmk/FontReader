@@ -377,6 +377,9 @@ pub(crate) fn locale_to_language_system_tags(locale: &str) -> Vec<u32> {
         "lo" | "lao" => push_unique_tag(&mut tags, *b"LAO "),
         "km" | "khm" => push_unique_tag(&mut tags, *b"KHM "),
         "my" | "mya" | "bur" => push_unique_tag(&mut tags, *b"BRM "),
+        "jv" | "jav" => push_unique_tag(&mut tags, *b"JAV "),
+        "ban" => push_unique_tag(&mut tags, *b"BAN "),
+        "tl" | "tgl" | "fil" => push_unique_tag(&mut tags, *b"TGL "),
         "hi" | "hin" => push_unique_tag(&mut tags, *b"HIN "),
         "mr" | "mar" => push_unique_tag(&mut tags, *b"MAR "),
         "ne" | "nep" => push_unique_tag(&mut tags, *b"NEP "),
@@ -427,6 +430,9 @@ pub(crate) fn locale_to_language_system_tags(locale: &str) -> Vec<u32> {
             "laoo" | "lao" | "lo" => push_unique_tag(&mut tags, *b"LAO "),
             "khmr" | "khm" | "km" => push_unique_tag(&mut tags, *b"KHM "),
             "mymr" | "mym2" | "mya" | "bur" | "brm" | "my" => push_unique_tag(&mut tags, *b"BRM "),
+            "java" | "jav" | "jv" => push_unique_tag(&mut tags, *b"JAV "),
+            "bali" | "ban" => push_unique_tag(&mut tags, *b"BAN "),
+            "tglg" | "tgl" | "tl" | "fil" => push_unique_tag(&mut tags, *b"TGL "),
             "hin" | "hi" => push_unique_tag(&mut tags, *b"HIN "),
             "mar" | "mr" => push_unique_tag(&mut tags, *b"MAR "),
             "nep" | "ne" => push_unique_tag(&mut tags, *b"NEP "),
@@ -510,6 +516,12 @@ pub(crate) fn locale_to_script_tags(locale: &str) -> Vec<u32> {
                 push_unique_tag(&mut tags, *b"mym2");
                 push_unique_tag(&mut tags, *b"mymr");
             }
+            "java" | "jv" | "jav" => push_unique_tag(&mut tags, *b"java"),
+            "bali" | "ban" => push_unique_tag(&mut tags, *b"bali"),
+            "tglg" | "tl" | "tgl" | "fil" => push_unique_tag(&mut tags, *b"tglg"),
+            "hano" => push_unique_tag(&mut tags, *b"hano"),
+            "buhd" => push_unique_tag(&mut tags, *b"buhd"),
+            "tagb" => push_unique_tag(&mut tags, *b"tagb"),
             "deva" | "dev2" | "hi" | "hin" | "mr" | "mar" | "ne" | "nep" | "sa" | "san" => {
                 push_unique_tag(&mut tags, *b"dev2");
                 push_unique_tag(&mut tags, *b"deva");

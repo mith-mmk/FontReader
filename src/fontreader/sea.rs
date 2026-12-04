@@ -15,6 +15,9 @@ enum SeaScript {
     Lao,
     Khmer,
     Myanmar,
+    Javanese,
+    Balinese,
+    Philippine,
 }
 
 fn classify_sea_char(ch: char) -> Option<SeaScript> {
@@ -25,6 +28,9 @@ fn classify_sea_char(ch: char) -> Option<SeaScript> {
         '\u{1000}'..='\u{109F}' | '\u{AA60}'..='\u{AA7F}' | '\u{A9E0}'..='\u{A9FF}' => {
             Some(SeaScript::Myanmar)
         }
+        '\u{A980}'..='\u{A9DF}' => Some(SeaScript::Javanese),
+        '\u{1B00}'..='\u{1B7F}' => Some(SeaScript::Balinese),
+        '\u{1700}'..='\u{177F}' => Some(SeaScript::Philippine),
         _ => None,
     }
 }
@@ -44,6 +50,17 @@ fn khmer_split_vowel(ch: char) -> Option<(char, char)> {
     }
 }
 
+fn balinese_split_vowel(ch: char) -> Option<(char, char)> {
+    match ch {
+        '\u{1B3B}' => Some(('\u{1B3A}', '\u{1B35}')),
+        '\u{1B3D}' => Some(('\u{1B3C}', '\u{1B35}')),
+        '\u{1B40}' => Some(('\u{1B3E}', '\u{1B35}')),
+        '\u{1B41}' => Some(('\u{1B3F}', '\u{1B35}')),
+        '\u{1B43}' => Some(('\u{1B42}', '\u{1B35}')),
+        _ => None,
+    }
+}
+
 fn is_syllable_starter(ch: char, prev: Option<char>) -> bool {
     let cat = indic_syllabic_category(ch);
     if matches!(
@@ -53,9 +70,13 @@ fn is_syllable_starter(ch: char, prev: Option<char>) -> bool {
             | IndicSyllabicCategory::ConsonantPlaceholder
             | IndicSyllabicCategory::ConsonantHeadLetter
     ) {
-        // Following an explicit stacker/virama (Coeng U+17D2 or Virama U+1039),
+        // Following an explicit stacker/virama (Coeng U+17D2, Myanmar Virama U+1039,
+        // Javanese Pangkon U+A9C0, or Balinese Adeg-adeg U+1B44),
         // a consonant is subjoined and stays in the same syllable.
-        !matches!(prev, Some('\u{17D2}' | '\u{1039}'))
+        !matches!(
+            prev,
+            Some('\u{17D2}' | '\u{1039}' | '\u{A9C0}' | '\u{1B44}')
+        )
     } else {
         false
     }
@@ -81,7 +102,8 @@ impl Font {
             SeaScript::Thai => self.expand_thai_lao_am(glyphs, false),
             SeaScript::Lao => self.expand_thai_lao_am(glyphs, true),
             SeaScript::Khmer => self.expand_khmer_vowels(glyphs),
-            SeaScript::Myanmar => glyphs.to_vec(),
+            SeaScript::Balinese => self.expand_balinese_vowels(glyphs),
+            SeaScript::Myanmar | SeaScript::Javanese | SeaScript::Philippine => glyphs.to_vec(),
         };
 
         let orientation_tag = orientation
@@ -100,10 +122,12 @@ impl Font {
         }
 
         match script {
-            SeaScript::Thai | SeaScript::Lao => {
+            SeaScript::Thai | SeaScript::Lao | SeaScript::Philippine => {
                 let mut stage1 = vec![*b"ccmp"];
                 stage1.extend_from_slice(font_variant.gsub_feature_tags());
-                stage1.extend_from_slice(&[*b"rlig", *b"rclt", *b"calt", *b"clig", *b"liga"]);
+                stage1.extend_from_slice(&[
+                    *b"abvs", *b"blws", *b"psts", *b"rlig", *b"rclt", *b"calt", *b"clig", *b"liga",
+                ]);
                 let tags = resolve_feature_tags(&stage1, custom_features, true);
                 gsub.apply_feature_glyphs_with_options(
                     &mut gsub_glyphs,
@@ -128,6 +152,17 @@ impl Font {
             SeaScript::Myanmar => {
                 self.shape_myanmar_syllables(
                     &mut expanded,
+                    &mut gsub_glyphs,
+                    locale,
+                    font_variant,
+                    orientation_tag,
+                    custom_features,
+                    variation_coords,
+                );
+            }
+            SeaScript::Javanese | SeaScript::Balinese => {
+                self.shape_javanese_balinese_syllables(
+                    &expanded,
                     &mut gsub_glyphs,
                     locale,
                     font_variant,
@@ -485,6 +520,146 @@ impl Font {
             reordered.extend(pref_medials);
             reordered.extend(rest);
             reordered.extend(kinzi_glyphs);
+        }
+
+        let stage2 = resolve_feature_tags(
+            &[
+                *b"pres", *b"abvs", *b"blws", *b"psts", *b"rlig", *b"rclt", *b"calt", *b"clig",
+                *b"liga",
+            ],
+            custom_features,
+            true,
+        );
+        gsub.apply_feature_glyphs_with_options(
+            &mut reordered,
+            locale,
+            &stage2,
+            orientation_tag,
+            self.current_gdef(),
+            variation_coords,
+        );
+        *gsub_glyphs = reordered;
+    }
+
+    fn expand_balinese_vowels(&self, glyphs: &[ResolvedGlyph]) -> Vec<ResolvedGlyph> {
+        let mut out = Vec::with_capacity(glyphs.len());
+        for &g in glyphs {
+            if let Some((left_ch, right_ch)) = balinese_split_vowel(g.shaping_ch) {
+                if let (Some(left_gid), Some(right_gid)) = (
+                    self.resolve_cmap_glyph(left_ch),
+                    self.resolve_cmap_glyph(right_ch),
+                ) {
+                    let mut left = g;
+                    left.shaping_ch = left_ch;
+                    left.glyph_id = left_gid;
+                    let mut right = g;
+                    right.shaping_ch = right_ch;
+                    right.glyph_id = right_gid;
+                    right.ligature_components = 1;
+                    out.push(left);
+                    out.push(right);
+                    continue;
+                }
+            }
+            out.push(g);
+        }
+        out
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn shape_javanese_balinese_syllables(
+        &self,
+        expanded: &[ResolvedGlyph],
+        gsub_glyphs: &mut Vec<GsubGlyph>,
+        locale: Option<&str>,
+        font_variant: FontVariant,
+        orientation_tag: Option<[u8; 4]>,
+        custom_features: &[FontFeatureSetting],
+        variation_coords: &[f32],
+    ) {
+        let Some(gsub) = self.current_gsub() else {
+            return;
+        };
+
+        let mut syllable_ranges = Vec::new();
+        let mut start = 0;
+        for i in 1..expanded.len() {
+            let prev = Some(expanded[i - 1].shaping_ch);
+            if is_syllable_starter(expanded[i].shaping_ch, prev) {
+                syllable_ranges.push(start..i);
+                start = i;
+            }
+        }
+        if start < expanded.len() {
+            syllable_ranges.push(start..expanded.len());
+        }
+
+        let mut stage1_tags = vec![*b"ccmp", *b"nukt", *b"pref", *b"blwf", *b"pstf", *b"cjct"];
+        stage1_tags.extend_from_slice(font_variant.gsub_feature_tags());
+        let stage1 = resolve_feature_tags(&stage1_tags, custom_features, false);
+        let pref_tags = resolve_feature_tags(&[*b"pref"], custom_features, false);
+
+        let mut reordered = Vec::with_capacity(gsub_glyphs.len());
+        for range in syllable_ranges {
+            let mut syl = gsub_glyphs[range].to_vec();
+
+            // Detect pref substitutions (e.g., Balinese/Javanese pre-base medials).
+            let mut pref_indices = Vec::new();
+            if !pref_tags.is_empty() {
+                let before: Vec<usize> = syl.iter().map(|g| g.glyph_id).collect();
+                let mut probe = syl.clone();
+                gsub.apply_feature_glyphs_with_options(
+                    &mut probe,
+                    locale,
+                    &pref_tags,
+                    orientation_tag,
+                    self.current_gdef(),
+                    variation_coords,
+                );
+                if probe.len() == syl.len() {
+                    for (idx, (a, &b)) in probe.iter().zip(before.iter()).enumerate() {
+                        if a.substituted && a.glyph_id != b {
+                            pref_indices.push(idx);
+                        }
+                    }
+                }
+            }
+
+            gsub.apply_feature_glyphs_with_options(
+                &mut syl,
+                locale,
+                &stage1,
+                orientation_tag,
+                self.current_gdef(),
+                variation_coords,
+            );
+
+            let mut left_vowels = Vec::new();
+            let mut pref_medials = Vec::new();
+            let mut middle = Vec::new();
+            let mut modifiers = Vec::new();
+            for (idx, g) in syl.into_iter().enumerate() {
+                let ch = expanded[g.source_index].shaping_ch;
+                if matches!(
+                    indic_positional_category(ch),
+                    IndicPositionalCategory::Left | IndicPositionalCategory::VisualOrderLeft
+                ) {
+                    left_vowels.push(g);
+                } else if pref_indices.contains(&idx) {
+                    pref_medials.push(g);
+                } else if matches!(
+                    indic_syllabic_category(ch),
+                    IndicSyllabicCategory::Bindu | IndicSyllabicCategory::Visarga
+                ) {
+                    modifiers.push(g);
+                } else {
+                    middle.push(g);
+                }
+            }
+            reordered.extend(left_vowels);
+            reordered.extend(pref_medials);
+            reordered.extend(middle);
+            reordered.extend(modifiers);
         }
 
         let stage2 = resolve_feature_tags(

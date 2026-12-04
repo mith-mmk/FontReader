@@ -364,3 +364,67 @@ fn myanmar_kinzi_rphf_e_vowel_and_medial_ra_reordering() {
         .unwrap();
     assert_glyph_ids_via_advance(&run.glyphs, &[6, 11, 4, 10]);
 }
+
+#[test]
+fn javanese_and_balinese_left_vowel_split_and_pasangan_blwf() {
+    let chars = [
+        // Javanese: Ka (1), Pangkon (2), Na (3), Taling (4) -> Pasangan Na blwf (11)
+        ('\u{A98F}', 1),
+        ('\u{A9C0}', 2),
+        ('\u{A9A4}', 3),
+        ('\u{A9BA}', 4),
+        // Balinese: Ka (5), Adeg-adeg (6), Na (7), Taling (8), Tedung (9), Taling Tedung (10) -> Gantungan Na blwf (12)
+        ('\u{1B13}', 5),
+        ('\u{1B44}', 6),
+        ('\u{1B26}', 7),
+        ('\u{1B3E}', 8),
+        ('\u{1B35}', 9),
+        ('\u{1B40}', 10),
+    ];
+    let rules = [
+        GsubRule::Ligature {
+            script: *b"java",
+            feature: *b"blwf",
+            components: vec![2, 3],
+            to: 11,
+        },
+        GsubRule::Ligature {
+            script: *b"bali",
+            feature: *b"blwf",
+            components: vec![6, 7],
+            to: 12,
+        },
+    ];
+    let bytes = build_sea_font(&chars, &rules, 15);
+    let face = load_font_from_buffer(&bytes).unwrap();
+    let engine = FontEngine::new(&face).with_font_size(20.0);
+
+    // Javanese: Ka + Pangkon + Na + Taling -> [Taling(4), Ka(1), Pasangan Na(11)]
+    let java_run = engine.shape("\u{A98F}\u{A9C0}\u{A9A4}\u{A9BA}").unwrap();
+    assert_glyph_ids_via_advance(&java_run.glyphs, &[4, 1, 11]);
+
+    // Balinese: Ka + Adeg-adeg + Na + Taling Tedung(U+1B40) ->
+    // [Taling(8), Ka(5), Gantungan Na(12), Tedung(9)]
+    let bali_run = engine.shape("\u{1B13}\u{1B44}\u{1B26}\u{1B40}").unwrap();
+    assert_glyph_ids_via_advance(&bali_run.glyphs, &[8, 5, 12, 9]);
+}
+
+#[test]
+fn philippine_tagalog_kudlit_abvs_shaping() {
+    let chars = [
+        ('\u{1703}', 1), // Tagalog Ka
+        ('\u{1712}', 2), // Tagalog Vowel Sign I
+    ];
+    let rules = [GsubRule::Ligature {
+        script: *b"tglg",
+        feature: *b"abvs",
+        components: vec![1, 2],
+        to: 3,
+    }];
+    let bytes = build_sea_font(&chars, &rules, 5);
+    let face = load_font_from_buffer(&bytes).unwrap();
+    let engine = FontEngine::new(&face).with_font_size(20.0);
+
+    let run = engine.shape("\u{1703}\u{1712}").unwrap();
+    assert_glyph_ids_via_advance(&run.glyphs, &[3]);
+}
